@@ -4,6 +4,9 @@ All notable changes to XC2EMBY are listed here, newest first.
 
 ---
 
+## v1.1.156
+- Fixed a test compilation error on newer C# compilers that blocked the v1.1.155 CI and release builds. The orphan review test now explicitly uses LINQ's non-mutating reverse operation. This release carries forward the v1.1.155 settings and sync improvements without changing plugin behavior.
+
 ## v1.1.155
 - Standardized Movies, Documentaries, TV Shows and Docu Series tabs around source categories, output folders, sync and maintenance. Category refreshes use the saved provider settings and no longer save the form or rewrite scheduled-task triggers. Temporarily unavailable category IDs stay selected until explicitly removed, and inherited documentary sources and duplicate folder mappings are shown clearly.
 - Added explicit All and Selected VOD category scopes without changing legacy behavior. An empty explicit Selected scope skips the sync without writing or deleting files. Stop This Sync cancels only that library's active sync.

@@ -111,7 +111,8 @@ namespace Emby.Xtream.Plugin.Tests
                 grouped["TV Shows"] == tv && grouped["Unrecognized library"] == other,
                 "use exact folder boundaries and the most specific root");
             var token = OrphanReview.Token(config, paths);
-            Assert(token == OrphanReview.Token(config, paths.Reverse()), "path ordering must not invalidate the same review");
+            Assert(token == OrphanReview.Token(config, Enumerable.Reverse(paths)),
+                "path ordering must not invalidate the same review");
             Assert(token != OrphanReview.Token(config, new[] { movie, doc, tv, "different.strm" }),
                 "a same-count change in membership requires a new review");
             config.MovieRootFolderName = "Different Cinema";
