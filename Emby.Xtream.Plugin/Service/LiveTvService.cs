@@ -203,36 +203,14 @@ namespace Emby.Xtream.Plugin.Service
             // Always fetch the full channel list so the global `num` field is preserved.
             // Per-category fetches reset `num` to 1 within each category, causing duplicate
             // channel numbers in the guide. Filtering to selected categories is done in-memory.
-            var allChannels = await FetchAllChannelsAsync(cancellationToken).ConfigureAwait(false);
-            var fetchedCount = allChannels.Count;
-
-            if (config.SelectedLiveCategoryIds != null && config.SelectedLiveCategoryIds.Length > 0)
+            var fetched = await FetchAllChannelsAsync(cancellationToken).ConfigureAwait(false);
+            var allChannels = ApplyChannelFilters(fetched, config);
+            if (UsesSelectedCategories(config) && config.SelectedLiveCategoryIds?.Length > 0 &&
+                fetched.Count > 0 && allChannels.Count == 0)
             {
-                var selectedIds = new HashSet<int>(config.SelectedLiveCategoryIds);
-                var filteredChannels = allChannels
-                    .Where(c => c.CategoryId.HasValue && selectedIds.Contains(c.CategoryId.Value))
-                    .ToList();
-
-                // Xtream providers can renumber category IDs over time. If saved filters no longer
-                // match any live channels, failing closed makes the entire tuner disappear. Fall
-                // back to the full channel list so Live TV still works and the user can refresh
-                // categories/reselect filters from the current provider state.
-                if (filteredChannels.Count == 0 && fetchedCount > 0)
-                {
-                    _logger.Warn(
-                        "Selected live category filter matched 0 of {0} fetched channels; ignoring stale filter selection",
-                        fetchedCount);
-                }
-                else
-                {
-                    allChannels = filteredChannels;
-                }
-            }
-
-            // Filter adult channels
-            if (!config.IncludeAdultChannels)
-            {
-                allChannels = allChannels.Where(c => !c.IsAdultChannel).ToList();
+                _logger.Warn(
+                    "Selected live categories exposed 0 of {0} fetched channels; keeping other categories excluded. Check Live TV Categories.",
+                    fetched.Count);
             }
 
             // Channel hash: detect changes and log accordingly
@@ -252,6 +230,29 @@ namespace Emby.Xtream.Plugin.Service
 
             _logger.Info("Fetched {0} Live TV channels", allChannels.Count);
             return allChannels;
+        }
+
+        internal static bool UsesSelectedCategories(PluginConfiguration config)
+        {
+            if (string.Equals(config.LiveCategoryMode, "all", StringComparison.OrdinalIgnoreCase))
+                return false;
+            return string.Equals(config.LiveCategoryMode, "selected", StringComparison.OrdinalIgnoreCase) ||
+                config.SelectedLiveCategoryIds?.Length > 0;
+        }
+
+        internal static List<LiveStreamInfo> ApplyChannelFilters(List<LiveStreamInfo> channels, PluginConfiguration config)
+        {
+            var selected = UsesSelectedCategories(config)
+                ? new HashSet<int>(config.SelectedLiveCategoryIds ?? Array.Empty<int>())
+                : null;
+            if (selected != null && selected.Count == 0)
+                return new List<LiveStreamInfo>();
+            if (selected == null && config.IncludeAdultChannels)
+                return channels;
+            return channels
+                .Where(c => (config.IncludeAdultChannels || !c.IsAdultChannel) &&
+                    (selected == null || (c.CategoryId.HasValue && selected.Contains(c.CategoryId.Value))))
+                .ToList();
         }
 
         private async Task<List<LiveStreamInfo>> FetchAllChannelsAsync(CancellationToken cancellationToken)

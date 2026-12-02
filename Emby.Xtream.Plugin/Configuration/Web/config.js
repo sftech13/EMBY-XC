@@ -26,7 +26,12 @@ function (BaseView, loading) {
             if (!input || !hint) return;
             var val = (input.value || '').trim();
             if (!val) { hint.textContent = ''; return; }
-            hint.textContent = val.startsWith('/') ? val : (root ? root + '/' + val : val);
+            hint.textContent = /^(?:[\\/]|[a-z]:[\\/])/i.test(val) ? val : (root ? root + '/' + val : val);
+        });
+        ['Movies', 'Documentaries', 'Series', 'DocuSeries'].forEach(function (tab, i) {
+            var output = view.querySelector('.tab' + tab + ' .libraryOutputRoot');
+            var hint = view.querySelector(pairs[i][1]);
+            if (output && hint) output.textContent = hint.textContent || 'See Settings → Library Paths';
         });
     }
 
@@ -87,10 +92,12 @@ function (BaseView, loading) {
 
         view.querySelector('.chkSyncMovies').addEventListener('change', function () {
             updateVodMovieVisibility(view);
+            updateAutoSyncVisibility(view);
         });
 
         view.querySelector('.chkSyncDocumentaries').addEventListener('change', function () {
             updateDocumentaryVisibility(view);
+            updateAutoSyncVisibility(view);
         });
         view.querySelector('.chkEnableGenreBasedLibraryRouting').addEventListener('change', function () {
             crossDisableVodCategories(view);
@@ -100,10 +107,12 @@ function (BaseView, loading) {
 
         view.querySelector('.chkSyncSeries').addEventListener('change', function () {
             updateSeriesVisibility(view);
+            updateAutoSyncVisibility(view);
         });
 
         view.querySelector('.chkSyncDocuSeries').addEventListener('change', function () {
             updateDocuSeriesVisibility(view);
+            updateAutoSyncVisibility(view);
         });
 
         view.querySelector('.selMovieFolderMode').addEventListener('change', function () {
@@ -127,6 +136,9 @@ function (BaseView, loading) {
         });
 
         view.querySelector('.selAutoSyncMode').addEventListener('change', function () {
+            updateAutoSyncVisibility(view);
+        });
+        view.querySelector('.txtAutoSyncDailyTime').addEventListener('input', function () {
             updateAutoSyncVisibility(view);
         });
 
@@ -207,7 +219,8 @@ function (BaseView, loading) {
             var input = view.querySelector('.txtPassword');
             var showing = input.type === 'text';
             input.type = showing ? 'password' : 'text';
-            this.textContent = showing ? 'Show' : 'Hide';
+            this.textContent = showing ? 'Show password' : 'Hide password';
+            this.setAttribute('aria-pressed', showing ? 'false' : 'true');
         });
 
         view.querySelector('.btnLoadCategories').addEventListener('click', function () {
@@ -217,11 +230,24 @@ function (BaseView, loading) {
         view.querySelector('.btnSelectAllCategories').addEventListener('click', function () {
             toggleAllCategories(view, true);
             self.selectedCategoryIds = getSelectedCategoryIds(self);
+            updateLiveCategoryEditor(self);
         });
 
         view.querySelector('.btnDeselectAllCategories').addEventListener('click', function () {
             toggleAllCategories(view, false);
-            self.selectedCategoryIds = getSelectedCategoryIds(self);
+            // This is an explicit reset, including selections not currently listed.
+            self.selectedCategoryIds = [];
+            updateLiveCategoryEditor(self);
+        });
+        view.querySelector('.selLiveCategoryMode').addEventListener('change', function () {
+            updateLiveCategoryEditor(self);
+            if (this.value === 'selected' && self.loadedCategories.length === 0) loadCategories(self);
+        });
+        view.querySelector('.chkShowExcludedLiveCategories').addEventListener('change', function () {
+            applyLiveCategoryFilters(view);
+        });
+        view.querySelector('.liveCategorySearch').addEventListener('input', function () {
+            applyLiveCategoryFilters(view);
         });
 
         view.querySelector('.btnRefreshCache').addEventListener('click', function () {
@@ -231,93 +257,29 @@ function (BaseView, loading) {
         view.querySelector('.btnClearCodecCache').addEventListener('click', function () {
             clearCodecCache(view);
         });
-        ['.chkSharedLiveTvRelay', '.selOutputFormat', '.chkAdaptiveHlsFallback'].forEach(function (selector) {
+        ['.chkSharedLiveTvRelay', '.selOutputFormat', '.chkAdaptiveHlsFallback', '.chkLiveTvDirectPlay'].forEach(function (selector) {
             view.querySelector(selector).addEventListener('change', function () { updateLiveRoutingControls(view); });
         });
 
-        // VOD category buttons (single mode)
-        view.querySelector('.btnLoadVodCategories').addEventListener('click', function () {
-            saveConfig(self, function () {
-                loadVodCategories(self);
+        ['vod', 'documentary', 'series', 'docuSeries'].forEach(function (type) {
+            var ui = libraryCategoryUi(type);
+            view.querySelectorAll(ui.refresh).forEach(function (button) {
+                button.addEventListener('click', function () { refreshLibraryCategories(self, ui.kind); });
+            });
+            view.querySelector(ui.selectAll).addEventListener('click', function () { toggleLibraryCategories(view, type, true); });
+            view.querySelector(ui.deselectAll).addEventListener('click', function () { toggleLibraryCategories(view, type, false); });
+        });
+        view.querySelectorAll('.selMovieSourceMode, .selDocumentarySourceMode').forEach(function (select) {
+            select.addEventListener('change', function () {
+                crossDisableVodCategories(view);
+                updateLibrarySourcePanels(view);
             });
         });
-
-        view.querySelector('.btnSelectAllVodCategories').addEventListener('click', function () {
-            toggleAllVodCategories(view, true);
-        });
-
-        view.querySelector('.btnDeselectAllVodCategories').addEventListener('click', function () {
-            toggleAllVodCategories(view, false);
-        });
-
-        // VOD category buttons (multi mode)
-        view.querySelector('.btnLoadVodCategoriesMulti').addEventListener('click', function () {
-            saveConfig(self, function () {
-                loadVodCategoriesMulti(self);
+        view.querySelectorAll('.movieFoldersList, .documentaryFoldersList, .seriesFoldersList, .docuSeriesFoldersList')
+            .forEach(function (list) {
+                list.addEventListener('input', function () { updateLibrarySourcePanels(view); });
+                list.addEventListener('change', function () { updateLibrarySourcePanels(view); });
             });
-        });
-
-        view.querySelector('.btnLoadDocumentaryCategories').addEventListener('click', function () {
-            saveConfig(self, function () {
-                loadDocumentaryCategories(self);
-            });
-        });
-
-        view.querySelector('.btnSelectAllDocumentaryCategories').addEventListener('click', function () {
-            toggleAllDocumentaryCategories(view, true);
-        });
-
-        view.querySelector('.btnDeselectAllDocumentaryCategories').addEventListener('click', function () {
-            toggleAllDocumentaryCategories(view, false);
-        });
-
-        view.querySelector('.btnLoadDocumentaryCategoriesMulti').addEventListener('click', function () {
-            saveConfig(self, function () {
-                loadDocumentaryCategoriesMulti(self);
-            });
-        });
-
-        // Series category buttons (single mode)
-        view.querySelector('.btnLoadSeriesCategories').addEventListener('click', function () {
-            saveConfig(self, function () {
-                loadSeriesCategories(self);
-            });
-        });
-
-        view.querySelector('.btnSelectAllSeriesCategories').addEventListener('click', function () {
-            toggleAllSeriesCategories(view, true);
-        });
-
-        view.querySelector('.btnDeselectAllSeriesCategories').addEventListener('click', function () {
-            toggleAllSeriesCategories(view, false);
-        });
-
-        // Series category buttons (multi mode)
-        view.querySelector('.btnLoadSeriesCategoriesMulti').addEventListener('click', function () {
-            saveConfig(self, function () {
-                loadSeriesCategoriesMulti(self);
-            });
-        });
-
-        view.querySelector('.btnLoadDocuSeriesCategories').addEventListener('click', function () {
-            saveConfig(self, function () {
-                loadDocuSeriesCategories(self);
-            });
-        });
-
-        view.querySelector('.btnSelectAllDocuSeriesCategories').addEventListener('click', function () {
-            toggleAllDocuSeriesCategories(view, true);
-        });
-
-        view.querySelector('.btnDeselectAllDocuSeriesCategories').addEventListener('click', function () {
-            toggleAllDocuSeriesCategories(view, false);
-        });
-
-        view.querySelector('.btnLoadDocuSeriesCategoriesMulti').addEventListener('click', function () {
-            saveConfig(self, function () {
-                loadDocuSeriesCategoriesMulti(self);
-            });
-        });
 
         // Sync buttons
         view.querySelector('.btnSyncMovies').addEventListener('click', function () {
@@ -337,19 +299,19 @@ function (BaseView, loading) {
         });
 
         view.querySelector('.btnStopMovies').addEventListener('click', function () {
-            stopSync(view, '.syncMoviesResult');
+            stopSync(view, '.syncMoviesResult', 'Movies');
         });
 
         view.querySelector('.btnStopDocumentaries').addEventListener('click', function () {
-            stopSync(view, '.syncDocumentariesResult');
+            stopSync(view, '.syncDocumentariesResult', 'Documentaries');
         });
 
         view.querySelector('.btnStopSeries').addEventListener('click', function () {
-            stopSync(view, '.syncSeriesResult');
+            stopSync(view, '.syncSeriesResult', 'Series');
         });
 
         view.querySelector('.btnStopDocuSeries').addEventListener('click', function () {
-            stopSync(view, '.syncDocuSeriesResult');
+            stopSync(view, '.syncDocuSeriesResult', 'DocuSeries');
         });
 
         // Delete content buttons
@@ -367,10 +329,11 @@ function (BaseView, loading) {
             openSelectiveDelete(view, 'DocuSeries');
         });
 
-        view.querySelector('.chkCleanupOrphans').addEventListener('change', function () {
-            var show = this.checked ? '' : 'none';
-            var containers = view.querySelectorAll('.orphanThresholdContainer');
-            for (var i = 0; i < containers.length; i++) containers[i].style.display = show;
+        ['.chkCleanupOrphans', '.chkEnableOrphanPreview'].forEach(function (selector) {
+            view.querySelector(selector).addEventListener('change', function () { updateOrphanCleanupControls(view); });
+        });
+        view.querySelector('.txtOrphanSafetyThreshold').addEventListener('input', function () {
+            updateOrphanCleanupControls(view);
         });
 
         view.querySelector('.btnCommitOrphans').addEventListener('click', function () {
@@ -430,37 +393,40 @@ function (BaseView, loading) {
         setupCategorySearch(view, '.documentaryCategorySearch', '.documentaryCategoriesList');
         setupCategorySearch(view, '.seriesCategorySearch', '.seriesCategoriesList');
         setupCategorySearch(view, '.docuSeriesCategorySearch', '.docuSeriesCategoriesList');
-        setupCategorySearch(view, '.liveCategorySearch', '.categoriesList');
 
         // Category checkbox change — live count badge updates
         view.querySelector('.vodCategoriesContainer').addEventListener('change', function (e) {
             if (e.target.classList.contains('vodCategoryCheckbox')) {
                 updateCategoryCountBadge(view, 'vod');
                 crossDisableVodCategories(view);
+                updateLibrarySourcePanels(view);
             }
         });
         view.querySelector('.documentaryCategoriesContainer').addEventListener('change', function (e) {
             if (e.target.classList.contains('documentaryCategoryCheckbox')) {
                 updateCategoryCountBadge(view, 'documentary');
                 crossDisableVodCategories(view);
+                updateLibrarySourcePanels(view);
             }
         });
         view.querySelector('.seriesCategoriesContainer').addEventListener('change', function (e) {
             if (e.target.classList.contains('seriesCategoryCheckbox')) {
                 updateCategoryCountBadge(view, 'series');
                 crossDisableSeriesCategories(view);
+                updateLibrarySourcePanels(view);
             }
         });
         view.querySelector('.docuSeriesCategoriesContainer').addEventListener('change', function (e) {
             if (e.target.classList.contains('docuSeriesCategoryCheckbox')) {
                 updateCategoryCountBadge(view, 'docuSeries');
                 crossDisableSeriesCategories(view);
+                updateLibrarySourcePanels(view);
             }
         });
         view.querySelector('.categoriesContainer').addEventListener('change', function (e) {
             if (e.target.classList.contains('categoryCheckbox')) {
                 self.selectedCategoryIds = getSelectedCategoryIds(self);
-                updateCategoryCountBadge(view, 'live');
+                updateLiveCategoryEditor(self);
             }
         });
 
@@ -487,20 +453,15 @@ function (BaseView, loading) {
                 if (tab === 'dashboard') {
                     loadDashboard(view);
                 }
-                // Auto-load categories on tab switch if not already loaded
-                if (tab === 'movies' && self.loadedVodCategories.length === 0) {
-                    loadVodCategories(self);
+                // Auto-load once per catalog family when no saved list is available.
+                if ((tab === 'movies' || tab === 'documentaries') && self.loadedVodCategories.length === 0) {
+                    refreshLibraryCategories(self, 'Vod');
                 }
-                if (tab === 'documentaries' && self.loadedDocumentaryCategories.length === 0) {
-                    loadDocumentaryCategories(self);
+                if ((tab === 'series' || tab === 'docuSeries') && self.loadedSeriesCategories.length === 0) {
+                    refreshLibraryCategories(self, 'Series');
                 }
-                if (tab === 'series' && self.loadedSeriesCategories.length === 0) {
-                    loadSeriesCategories(self);
-                }
-                if (tab === 'docuSeries' && self.loadedDocuSeriesCategories.length === 0) {
-                    loadDocuSeriesCategories(self);
-                }
-                if (tab === 'liveTv' && self.loadedCategories.length === 0) {
+                if (tab === 'liveTv' && view.querySelector('.selLiveCategoryMode').value === 'selected' &&
+                    self.loadedCategories.length === 0) {
                     loadCategories(self);
                 }
             });
@@ -516,6 +477,7 @@ function (BaseView, loading) {
                 .replace(/chkSyncMovies/g, 'chkSyncDocumentaries')
                 .replace(/vodMovieSettings/g, 'documentarySettings')
                 .replace(/selMovieFolderMode/g, 'selDocumentaryFolderMode')
+                .replace(/selMovieSourceMode/g, 'selDocumentarySourceMode')
                 .replace(/movieFolderModeCards/g, 'documentaryFolderModeCards')
                 .replace(/movieSingleContainer/g, 'documentarySingleContainer')
                 .replace(/btnLoadVodCategoriesMulti/g, 'btnLoadDocumentaryCategoriesMulti')
@@ -545,9 +507,6 @@ function (BaseView, loading) {
                 .replace(/Movies/g, 'Documentaries')
                 .replace(/Documentary Documentaries/g, 'Documentaries')
                 .replace(/documentary documentaries/g, 'documentaries');
-            docTarget.insertAdjacentHTML('afterbegin',
-                '<div class="documentaryGenreRoutingNotice fieldDescription" style="display:none; margin:0 0 1em; padding:0.8em 1em; border:1px solid var(--xt-accent); border-radius:6px;">' +
-                '<strong>Genre routing is active.</strong> Source categories come from the Movies tab. Documentary category selections below are ignored; output folder settings still apply.</div>');
         }
 
         var seriesSource = view.querySelector('.tabSeries');
@@ -586,9 +545,6 @@ function (BaseView, loading) {
                 .replace(/TV Shows/g, 'Docu Series')
                 .replace(/Docu Docu Series/g, 'Docu Series')
                 .replace(/docu docu series/g, 'docu series');
-            docuTarget.insertAdjacentHTML('afterbegin',
-                '<div class="docuSeriesGenreRoutingNotice fieldDescription" style="display:none; margin:0 0 1em; padding:0.8em 1em; border:1px solid var(--xt-accent); border-radius:6px;">' +
-                '<strong>Genre routing is active.</strong> Source categories come from the TV Shows tab. Docu Series category selections below are ignored; output folder settings still apply.</div>');
         }
     }
 
@@ -646,7 +602,8 @@ function (BaseView, loading) {
             view.querySelector('.txtEpgDaysToFetch').value = config.EpgDaysToFetch || 2;
             view.querySelector('.txtEpgTimeShiftHours').value = clampEpgTimeShiftHours(config.EpgTimeShiftHours);
 
-            instance.selectedCategoryIds = config.SelectedLiveCategoryIds || [];
+            instance.selectedCategoryIds = normalizeIdArray(config.SelectedLiveCategoryIds);
+            view.querySelector('.selLiveCategoryMode').value = getLiveCategoryMode(config);
 
             // Unified name cleaning (drives both content + channel cleaning)
             var nameCleaningEnabled = !!config.EnableContentNameCleaning || !!config.EnableChannelNameCleaning;
@@ -674,6 +631,7 @@ function (BaseView, loading) {
             view.querySelector('.selMovieFolderMode').value = movieMode;
             loadFolderEntries(view, 'movie', config.MovieFolderMappings || '', cachedVodCats);
             instance.selectedVodCategoryIds = config.SelectedVodCategoryIds || [];
+            view.querySelector('.selMovieSourceMode').value = resolveVodCategoryMode(config.VodCategoryMode, instance.selectedVodCategoryIds);
 
             // Documentary Movies
             setChecked(view.querySelector('.chkSyncDocumentaries'), !!config.SyncDocumentaries);
@@ -682,6 +640,7 @@ function (BaseView, loading) {
             view.querySelector('.selDocumentaryFolderMode').value = documentaryMode;
             loadFolderEntries(view, 'documentary', config.DocumentaryFolderMappings || '', cachedVodCats);
             instance.selectedDocumentaryCategoryIds = config.SelectedDocumentaryCategoryIds || [];
+            view.querySelector('.selDocumentarySourceMode').value = resolveVodCategoryMode(config.DocumentaryCategoryMode, instance.selectedDocumentaryCategoryIds);
 
             // Series
             setChecked(view.querySelector('.chkSyncSeries'), !!config.SyncSeries);
@@ -713,10 +672,9 @@ function (BaseView, loading) {
             setChecked(view.querySelector('.chkPreferCompleteVodCatalog'), !!config.PreferCompleteVodCatalog);
             view.querySelector('.txtSyncParallelism').value = config.SyncParallelism || 3;
             setChecked(view.querySelector('.chkCleanupOrphans'), !!config.CleanupOrphans);
-            view.querySelector('.txtOrphanSafetyThreshold').value = Math.round((config.OrphanSafetyThreshold || 0.20) * 100);
+            view.querySelector('.txtOrphanSafetyThreshold').value = orphanThresholdPercent(config.OrphanSafetyThreshold);
             setChecked(view.querySelector('.chkEnableOrphanPreview'), !!config.EnableOrphanPreview);
-            var orphanContainers = view.querySelectorAll('.orphanThresholdContainer');
-            for (var oi = 0; oi < orphanContainers.length; oi++) orphanContainers[oi].style.display = config.CleanupOrphans ? '' : 'none';
+            updateOrphanCleanupControls(view);
             setChecked(view.querySelector('.chkEnableNfoFiles'), !!config.EnableNfoFiles);
             setChecked(view.querySelector('.chkEnableLocalMediaFilter'), !!config.EnableLocalMediaFilter);
 
@@ -769,11 +727,17 @@ function (BaseView, loading) {
         });
     }
 
-    function saveConfig(instance, callback) {
+    function saveConfig(instance) {
         loading.show();
         ApiClient.getPluginConfiguration(pluginId).then(function (config) {
             var view = instance.view;
             var previousLiveSettings = captureLiveRefreshSettings(config);
+            var connection = connectionTestPayload(view);
+            if (connection.BaseUrl === config.BaseUrl && connection.Username === config.Username &&
+                connection.Password === config.Password && connection.HttpUserAgent === (config.HttpUserAgent || '')) {
+                if (instance.refreshedVodCategories) config.CachedVodCategories = JSON.stringify(instance.refreshedVodCategories);
+                if (instance.refreshedSeriesCategories) config.CachedSeriesCategories = JSON.stringify(instance.refreshedSeriesCategories);
+            }
 
             config.BaseUrl = view.querySelector('.txtBaseUrl').value.replace(/\/+$/, '');
             config.Username = view.querySelector('.txtUsername').value;
@@ -798,6 +762,7 @@ function (BaseView, loading) {
             config.EpgDaysToFetch = parseInt(view.querySelector('.txtEpgDaysToFetch').value, 10) || 2;
             config.EpgTimeShiftHours = clampEpgTimeShiftHours(view.querySelector('.txtEpgTimeShiftHours').value);
 
+            config.LiveCategoryMode = view.querySelector('.selLiveCategoryMode').value === 'selected' ? 'selected' : 'all';
             var selectedLiveCategoryIds = getSelectedCategoryIds(instance);
             config.SelectedLiveCategoryIds = selectedLiveCategoryIds;
             instance.selectedCategoryIds = selectedLiveCategoryIds;
@@ -814,7 +779,8 @@ function (BaseView, loading) {
             config.SyncMovies = view.querySelector('.chkSyncMovies').checked;
             config.MovieFolderMode = view.querySelector('.selMovieFolderMode').value;
             config.MovieFolderMappings = serializeFolderEntries(view, 'movie');
-            var selectedVodCategoryIds = getSelectedVodCategoryIds(instance);
+            config.VodCategoryMode = config.MovieFolderMode === 'custom' ? 'selected' : view.querySelector('.selMovieSourceMode').value;
+            var selectedVodCategoryIds = sourceCategoryIds(instance, 'vod');
             config.SelectedVodCategoryIds = selectedVodCategoryIds;
             instance.selectedVodCategoryIds = selectedVodCategoryIds;
 
@@ -822,7 +788,8 @@ function (BaseView, loading) {
             config.SyncDocumentaries = view.querySelector('.chkSyncDocumentaries').checked;
             config.DocumentaryFolderMode = view.querySelector('.selDocumentaryFolderMode').value;
             config.DocumentaryFolderMappings = serializeFolderEntries(view, 'documentary');
-            var selectedDocumentaryCategoryIds = getSelectedDocumentaryCategoryIds(instance);
+            config.DocumentaryCategoryMode = config.DocumentaryFolderMode === 'custom' ? 'selected' : view.querySelector('.selDocumentarySourceMode').value;
+            var selectedDocumentaryCategoryIds = sourceCategoryIds(instance, 'documentary');
             config.SelectedDocumentaryCategoryIds = selectedDocumentaryCategoryIds;
             instance.selectedDocumentaryCategoryIds = selectedDocumentaryCategoryIds;
 
@@ -830,7 +797,7 @@ function (BaseView, loading) {
             config.SyncSeries = view.querySelector('.chkSyncSeries').checked;
             config.SeriesFolderMode = view.querySelector('.selSeriesFolderMode').value;
             config.SeriesFolderMappings = serializeFolderEntries(view, 'series');
-            var selectedSeriesCategoryIds = getSelectedSeriesCategoryIds(instance);
+            var selectedSeriesCategoryIds = sourceCategoryIds(instance, 'series');
             config.SelectedSeriesCategoryIds = selectedSeriesCategoryIds;
             instance.selectedSeriesCategoryIds = selectedSeriesCategoryIds;
 
@@ -838,7 +805,7 @@ function (BaseView, loading) {
             config.SyncDocuSeries = view.querySelector('.chkSyncDocuSeries').checked;
             config.DocuSeriesFolderMode = view.querySelector('.selDocuSeriesFolderMode').value;
             config.DocuSeriesFolderMappings = serializeFolderEntries(view, 'docuSeries');
-            var selectedDocuSeriesCategoryIds = getSelectedDocuSeriesCategoryIds(instance);
+            var selectedDocuSeriesCategoryIds = sourceCategoryIds(instance, 'docuSeries');
             config.SelectedDocuSeriesCategoryIds = selectedDocuSeriesCategoryIds;
             instance.selectedDocuSeriesCategoryIds = selectedDocuSeriesCategoryIds;
 
@@ -853,7 +820,8 @@ function (BaseView, loading) {
             config.PreferCompleteVodCatalog = view.querySelector('.chkPreferCompleteVodCatalog').checked;
             config.SyncParallelism = parseInt(view.querySelector('.txtSyncParallelism').value, 10) || 3;
             config.CleanupOrphans = view.querySelector('.chkCleanupOrphans').checked;
-            config.OrphanSafetyThreshold = (parseInt(view.querySelector('.txtOrphanSafetyThreshold').value, 10) || 0) / 100;
+            config.OrphanSafetyThreshold = readOrphanThreshold(view.querySelector('.txtOrphanSafetyThreshold').value,
+                config.OrphanSafetyThreshold);
             config.EnableOrphanPreview = view.querySelector('.chkEnableOrphanPreview').checked;
             config.EnableNfoFiles = view.querySelector('.chkEnableNfoFiles').checked;
             config.EnableLocalMediaFilter = view.querySelector('.chkEnableLocalMediaFilter').checked;
@@ -885,7 +853,6 @@ function (BaseView, loading) {
                 if (refreshLiveGuide) {
                     refreshCache(view);
                 }
-                if (typeof callback === 'function') callback();
                 Dashboard.processPluginConfigurationUpdateResult();
             }).catch(function (err) {
                 loading.hide();
@@ -914,9 +881,11 @@ function (BaseView, loading) {
     }
 
     function captureLiveRefreshSettings(config) {
+        var categoryMode = getLiveCategoryMode(config);
         return {
             enabled: config.EnableLiveTv !== false,
-            categories: normalizeIdArray(config.SelectedLiveCategoryIds),
+            categoryMode: categoryMode,
+            categories: categoryMode === 'selected' ? normalizeIdArray(config.SelectedLiveCategoryIds) : [],
             outputFormat: config.LiveTvOutputFormat || 'ts',
             tunerCount: config.TunerCount || 1,
             directPlay: config.EnableLiveTvDirectPlay !== false,
@@ -944,7 +913,7 @@ function (BaseView, loading) {
 
     function liveRefreshSettingsChanged(before, after) {
         if (!before || !after) return false;
-        if (!sameIdArray(before.categories, after.categories)) return true;
+        if (before.categoryMode !== after.categoryMode || !sameIdArray(before.categories, after.categories)) return true;
         return before.enabled !== after.enabled
             || before.outputFormat !== after.outputFormat
             || before.tunerCount !== after.tunerCount
@@ -1042,11 +1011,11 @@ function (BaseView, loading) {
         var ui = folderUi(type);
         var mode = view.querySelector(ui.select).value;
         var isMulti = mode === 'custom';
-        view.querySelector(ui.single).style.display  = isMulti ? 'none'  : 'block';
         view.querySelector(ui.multi).style.display   = isMulti ? 'block' : 'none';
         view.querySelector(ui.list).style.display    = isMulti ? ''      : 'none';
         view.querySelector(ui.addBtn).style.display  = isMulti ? ''      : 'none';
         updateMultiFolderEmptyHints(view);
+        updateLibrarySourcePanels(view);
     }
 
     function updateMultiFolderEmptyHints(view) {
@@ -1066,21 +1035,72 @@ function (BaseView, loading) {
         one('docuSeries');
     }
 
+    function readNumberInRange(value, min, max) {
+        if (typeof value !== 'number' && (typeof value !== 'string' || !value.trim())) return null;
+        var number = Number(value);
+        return isFinite(number) && number >= min && number <= max ? number : null;
+    }
+
+    function orphanThresholdPercent(fraction) {
+        var saved = readNumberInRange(fraction, 0, 1);
+        return saved === null ? 20 : Number((saved * 100).toPrecision(12));
+    }
+
+    function readOrphanThreshold(value, savedFraction) {
+        var entered = readNumberInRange(value, 0, 100);
+        var saved = readNumberInRange(savedFraction, 0, 1);
+        // Keep the original value if the form did not change it; invalid
+        // or cleared input must never be interpreted as disabling the cap.
+        if (entered === null || entered === orphanThresholdPercent(saved)) return saved === null ? 0.20 : saved;
+        return entered / 100;
+    }
+
+    function updateOrphanCleanupControls(view) {
+        var cleanupOn = view.querySelector('.chkCleanupOrphans').checked;
+        var containers = view.querySelectorAll('.orphanThresholdContainer');
+        for (var i = 0; i < containers.length; i++) containers[i].style.display = cleanupOn ? '' : 'none';
+        var summary = view.querySelector('.orphanCleanupSummary');
+        if (!cleanupOn) {
+            summary.textContent = 'Orphan cleanup is off.';
+            return;
+        }
+        var preview = view.querySelector('.chkEnableOrphanPreview').checked;
+        var percent = readNumberInRange(view.querySelector('.txtOrphanSafetyThreshold').value, 0, 100);
+        var mode = preview ? 'Preview before deleting' : 'Automatic orphan cleanup';
+        var cap = percent === null ? 'enter a percentage from 0 to 100'
+            : percent === 0 ? 'percentage cap disabled; other safeguards remain active'
+            : 'block cleanup above ' + percent + '% where the cap applies';
+        summary.textContent = mode + ' · ' + cap + '.';
+    }
+
     function updateAutoSyncVisibility(v) {
         var enabled = v.querySelector('.chkAutoSyncEnabled').checked;
         v.querySelector('.autoSyncSettings').style.display = enabled ? '' : 'none';
         var mode = v.querySelector('.selAutoSyncMode').value;
         v.querySelector('.autoSyncIntervalContainer').style.display = mode === 'interval' ? '' : 'none';
         v.querySelector('.autoSyncDailyContainer').style.display    = mode === 'daily'    ? '' : 'none';
+        var schedule = getDailySchedulePreview({
+            AutoSyncEnabled: enabled,
+            AutoSyncMode: mode,
+            AutoSyncDailyTime: v.querySelector('.txtAutoSyncDailyTime').value,
+            SyncMovies: v.querySelector('.chkSyncMovies').checked,
+            SyncDocumentaries: v.querySelector('.chkSyncDocumentaries').checked,
+            SyncSeries: v.querySelector('.chkSyncSeries').checked,
+            SyncDocuSeries: v.querySelector('.chkSyncDocuSeries').checked
+        });
+        v.querySelector('.autoSyncSchedulePreview').textContent = !enabled || mode !== 'daily' ? ''
+            : schedule.length ? 'Scheduled on Save (server local time): ' + schedule.join(' · ') +
+                '. A task may wait for its paired library to finish.'
+            : 'No libraries are enabled for auto-sync.';
     }
 
     // Stagger offsets (minutes) so each content type starts after the previous one.
     // Movies is the base time; each subsequent type is offset to avoid concurrent provider connections.
-    var _taskKeyOffsets = {
-        'XtreamTunerSyncMovies':        0,
-        'XtreamTunerSyncDocumentaries': 30,
-        'XtreamTunerSyncSeries':        60,
-        'XtreamTunerSyncDocuSeries':    90
+    var _syncTaskDefinitions = {
+        'XtreamTunerSyncMovies':        { offset: 0,  enabled: 'SyncMovies',        label: 'Movies' },
+        'XtreamTunerSyncDocumentaries': { offset: 30, enabled: 'SyncDocumentaries', label: 'Documentaries' },
+        'XtreamTunerSyncSeries':        { offset: 60, enabled: 'SyncSeries',        label: 'TV Shows' },
+        'XtreamTunerSyncDocuSeries':    { offset: 90, enabled: 'SyncDocuSeries',    label: 'Docu Series' }
     };
 
     function buildTriggersForTask(config, offsetMinutes) {
@@ -1096,6 +1116,21 @@ function (BaseView, loading) {
         }
         var hours = Math.max(1, config.AutoSyncIntervalHours || 24);
         return [{ Type: 'IntervalTrigger', IntervalTicks: hours * 36000000000 }];
+    }
+
+    function getDailySchedulePreview(config) {
+        if (!config.AutoSyncEnabled || config.AutoSyncMode !== 'daily') return [];
+        function pad(n) { return (n < 10 ? '0' : '') + n; }
+        return Object.keys(_syncTaskDefinitions).map(function (key) {
+            return _syncTaskDefinitions[key];
+        }).filter(function (task) {
+            return config[task.enabled];
+        }).map(function (task) {
+            // Use the trigger builder so the preview cannot drift from what
+            // is sent to Emby, including across midnight.
+            var minutes = buildTriggersForTask(config, task.offset)[0].TimeOfDayTicks / 600000000;
+            return task.label + ' ' + pad(Math.floor(minutes / 60)) + ':' + pad(minutes % 60);
+        });
     }
 
     function applyScheduleToTasks(view, config, apiClient) {
@@ -1117,10 +1152,10 @@ function (BaseView, loading) {
 
                 var syncTasks = tasks.filter(function (task) {
                     return task.Category === 'XC2EMBY' &&
-                        Object.prototype.hasOwnProperty.call(_taskKeyOffsets, task.Key);
+                        Object.prototype.hasOwnProperty.call(_syncTaskDefinitions, task.Key);
                 });
 
-                var expectedKeys = Object.keys(_taskKeyOffsets);
+                var expectedKeys = Object.keys(_syncTaskDefinitions);
                 var foundKeys = syncTasks.map(function (task) { return task.Key; });
                 var missingKeys = expectedKeys.filter(function (key) {
                     return foundKeys.indexOf(key) === -1;
@@ -1130,7 +1165,7 @@ function (BaseView, loading) {
                 }
 
                 return Promise.all(syncTasks.map(function (task) {
-                    var triggers = buildTriggersForTask(config, _taskKeyOffsets[task.Key]);
+                    var triggers = buildTriggersForTask(config, _syncTaskDefinitions[task.Key].offset);
                     return apiClient.ajax({
                         url: apiClient.getUrl('ScheduledTasks/' + task.Id + '/Triggers'),
                         type: 'POST',
@@ -1196,6 +1231,7 @@ function (BaseView, loading) {
         removeBtn.addEventListener('click', function () {
             card.parentNode.removeChild(card);
             updateMultiFolderEmptyHints(view);
+            updateLibrarySourcePanels(view);
         });
 
         header.appendChild(nameInput);
@@ -1207,8 +1243,8 @@ function (BaseView, loading) {
         catContainer.className = 'folderCardCategories';
         catContainer.style.cssText = 'max-height:300px; overflow-y:auto; border:1px solid rgba(128,128,128,0.15); border-radius:4px; padding:0.5em;';
 
-        if (categories && categories.length > 0) {
-            renderFolderCardCategories(catContainer, categories, checkedIdsStr);
+        if ((categories && categories.length > 0) || checkedIdsStr) {
+            renderFolderCardCategories(catContainer, categories || [], checkedIdsStr);
         } else if (categories !== null && categories !== undefined) {
             catContainer.innerHTML = '<div style="opacity:0.5; padding:0.5em;">No categories available from server. Click Refresh Categories to try again.</div>';
         } else {
@@ -1218,6 +1254,7 @@ function (BaseView, loading) {
         card.appendChild(catContainer);
         list.appendChild(card);
         updateMultiFolderEmptyHints(view);
+        updateLibrarySourcePanels(view);
     }
 
     function renderFolderCardCategories(container, categories, checkedIdsStr) {
@@ -1230,7 +1267,8 @@ function (BaseView, loading) {
             }
         }
 
-        var html = '';
+        categories = withRememberedCategories(categories, checkedIds);
+        var html = categories.length ? '' : '<div style="opacity:0.65;">Click Refresh Categories to load the category list.</div>';
         for (var i = 0; i < categories.length; i++) {
             var cat = categories[i];
             var checked = checkedIds.indexOf(cat.CategoryId) >= 0 ? ' checked' : '';
@@ -1245,12 +1283,7 @@ function (BaseView, loading) {
     }
 
     function clearFolderCardCategories(view, type) {
-        var ui = folderUi(type);
-        var cards = view.querySelectorAll(ui.list + ' .folderCard');
-        for (var i = 0; i < cards.length; i++) {
-            var catContainer = cards[i].querySelector('.folderCardCategories');
-            catContainer.innerHTML = '<div style="opacity:0.5; padding:0.5em;">No categories available from server.</div>';
-        }
+        populateFolderCheckboxes(view, type, []);
     }
 
     function populateFolderCheckboxes(view, type, categories) {
@@ -1258,7 +1291,8 @@ function (BaseView, loading) {
         var cards = view.querySelectorAll(ui.list + ' .folderCard');
         for (var i = 0; i < cards.length; i++) {
             var card = cards[i];
-            var checkedIdsStr = card.getAttribute('data-checked-ids') || '';
+            var checkedIdsStr = getFolderCardCategoryIds(card).join(',');
+            card.setAttribute('data-checked-ids', checkedIdsStr);
             var catContainer = card.querySelector('.folderCardCategories');
             renderFolderCardCategories(catContainer, categories, checkedIdsStr);
         }
@@ -1282,40 +1316,30 @@ function (BaseView, loading) {
         }
     }
 
-    function serializeFolderEntries(view, type) {
+    function getFolderCardCategoryIds(card) {
+        var stored = (card.getAttribute('data-checked-ids') || '').split(',').map(Number)
+            .filter(function (id) { return Number.isInteger(id) && id > 0; });
+        return selectedCategoryIds(card.querySelectorAll('.folderCategoryCheckbox'), stored);
+    }
+
+    function readFolderMappings(view, type) {
         var ui = folderUi(type);
-        var cards = view.querySelectorAll(ui.list + ' .folderCard');
-        var lines = [];
-        for (var i = 0; i < cards.length; i++) {
-            var name = cards[i].querySelector('.folderCardName').value.trim();
-            if (!name) continue;
+        return Array.from(view.querySelectorAll(ui.list + ' .folderCard')).map(function (card) {
+            return { name: card.querySelector('.folderCardName').value.trim(), ids: getFolderCardCategoryIds(card) };
+        }).filter(function (entry) { return entry.name && entry.ids.length; });
+    }
 
-            // Check if checkboxes have been rendered (categories loaded)
-            var allCheckboxes = cards[i].querySelectorAll('.folderCategoryCheckbox');
-            var ids = [];
-            if (allCheckboxes.length > 0) {
-                // Categories loaded - read from checked checkboxes
-                var checkedBoxes = cards[i].querySelectorAll('.folderCategoryCheckbox:checked');
-                for (var j = 0; j < checkedBoxes.length; j++) {
-                    ids.push(checkedBoxes[j].getAttribute('data-category-id'));
-                }
-            } else {
-                // Categories not loaded yet - fall back to stored data attribute
-                var storedIds = cards[i].getAttribute('data-checked-ids') || '';
-                if (storedIds) {
-                    var parts = storedIds.split(',');
-                    for (var j = 0; j < parts.length; j++) {
-                        var s = parts[j].trim();
-                        if (s) ids.push(s);
-                    }
-                }
-            }
+    function serializeFolderEntries(view, type) {
+        return readFolderMappings(view, type).map(function (entry) { return entry.name + '=' + entry.ids.join(','); }).join('\n');
+    }
 
-            if (ids.length > 0) {
-                lines.push(name + '=' + ids.join(','));
-            }
-        }
-        return lines.join('\n');
+    function connectionTestPayload(view) {
+        return {
+            BaseUrl: view.querySelector('.txtBaseUrl').value.trim().replace(/\/+$/, ''),
+            Username: view.querySelector('.txtUsername').value,
+            Password: view.querySelector('.txtPassword').value,
+            HttpUserAgent: view.querySelector('.txtHttpUserAgent').value.trim()
+        };
     }
 
     function testXtreamConnection(instance) {
@@ -1323,11 +1347,9 @@ function (BaseView, loading) {
         var resultEl = view.querySelector('.connectionTestResult');
         resultEl.innerHTML = '<span style="opacity:0.5;">Testing connection...</span>';
 
-        var url  = view.querySelector('.txtBaseUrl').value.replace(/\/+$/, '');
-        var user = view.querySelector('.txtUsername').value;
-        var pass = view.querySelector('.txtPassword').value;
+        var payload = connectionTestPayload(view);
 
-        if (!url || !user || !pass) {
+        if (!payload.BaseUrl || !payload.Username || !payload.Password) {
             setPillResult(resultEl, false, 'Please enter server URL, username, and password.');
             return;
         }
@@ -1339,7 +1361,7 @@ function (BaseView, loading) {
             type: 'POST',
             contentType: 'application/json',
             dataType: 'json',
-            data: JSON.stringify({ BaseUrl: url, Username: user, Password: pass })
+            data: JSON.stringify(payload)
         }).then(function (result) {
             if (result.Success && result.MaxConnections > 0) {
                 // Keep headroom above the provider-reported connection count. Emby's live-TV
@@ -1448,7 +1470,7 @@ function (BaseView, loading) {
             resultEl.innerHTML = '';
             return;
         }
-        resultEl.innerHTML = '<span style="opacity:0.5;">Checking path...</span>';
+        resultEl.innerHTML = '<span style="opacity:0.5;">Checking STRM root...</span>';
         ApiClient.ajax({
             type: 'POST',
             url: ApiClient.getUrl('XC2EMBY/ValidateStrmPath'),
@@ -1456,7 +1478,7 @@ function (BaseView, loading) {
             data: JSON.stringify({ Path: path }),
             dataType: 'json'
         }).then(function (result) {
-            setPillResult(resultEl, result.Success, result.Message);
+            setPillResult(resultEl, result.Success, result.Success ? 'STRM root is writable.' : result.Message);
         }).catch(function () {
             setPillResult(resultEl, false, 'Validation request failed.');
         });
@@ -1466,6 +1488,18 @@ function (BaseView, loading) {
 
     function loadCachedCategories(instance, config) {
         var view = instance.view;
+        instance.categoryRequests = {};
+        instance.refreshedVodCategories = null;
+        instance.refreshedSeriesCategories = null;
+        ['vod', 'documentary', 'series', 'docuSeries'].forEach(function (type) {
+            var ui = libraryCategoryUi(type);
+            instance[ui.loaded] = [];
+            view.querySelectorAll(ui.refresh).forEach(function (button) { button.disabled = false; });
+            view.querySelectorAll(ui.status).forEach(function (el) { el.textContent = ''; });
+            renderCategoryList(view, ui.list, [], ui.checkbox, instance[ui.selected]);
+            setCategoryBulkButtons(view, type);
+            updateCategoryCountBadge(view, type);
+        });
 
         // VOD categories
         var vodLoaded = false;
@@ -1549,21 +1583,25 @@ function (BaseView, loading) {
             }
         }
 
-        // Live TV categories
+        crossDisableVodCategories(view);
+        crossDisableSeriesCategories(view);
+        updateLibrarySourcePanels(view);
+
+        // Do not leave stale checkboxes from a previous settings load.
+        instance.loadedCategories = [];
+        view.querySelector('.categoriesList').innerHTML = '';
+        view.querySelector('.liveCategoryLoadResult').textContent = '';
         if (config.CachedLiveCategories) {
             try {
                 var liveCats = JSON.parse(config.CachedLiveCategories);
                 if (liveCats && liveCats.length > 0) {
                     instance.loadedCategories = liveCats;
                     renderCategoryList(view, '.categoriesList', liveCats, 'categoryCheckbox', instance.selectedCategoryIds);
-                    view.querySelector('.btnSelectAllCategories').disabled = false;
-                    view.querySelector('.btnDeselectAllCategories').disabled = false;
-                    updateCategoryCountBadge(view, 'live');
-
                 }
             } catch (e) { /* ignore parse errors */ }
         }
-        renderOrphanedLiveCategories(view, instance, config.OrphanedLiveCategories);
+        instance.liveOrphanedCategories = config.OrphanedLiveCategories;
+        updateLiveCategoryEditor(instance);
     }
 
     // Flags selected Live TV categories that vanished from the provider's category
@@ -1578,6 +1616,10 @@ function (BaseView, loading) {
         if (orphanedJson) {
             try { orphaned = JSON.parse(orphanedJson) || []; } catch (e) { orphaned = []; }
         }
+        var available = (instance.loadedCategories || []).map(function (category) { return category.CategoryId; });
+        orphaned = Array.isArray(orphaned) ? orphaned.filter(function (entry) {
+            return entry && instance.selectedCategoryIds.indexOf(entry.OldId) >= 0 && available.indexOf(entry.OldId) < 0;
+        }) : [];
 
         if (!orphaned.length) {
             banner.style.display = 'none';
@@ -1587,12 +1629,12 @@ function (BaseView, loading) {
 
         var html = '<div style="font-weight:600; margin-bottom:0.4em;">&#9888; ' + orphaned.length +
             ' selected categor' + (orphaned.length === 1 ? 'y' : 'ies') + ' no longer exist' + (orphaned.length === 1 ? 's' : '') +
-            ' on the provider:</div>';
+            ' in the current provider list. Selections are remembered if the same IDs return:</div>';
 
         for (var i = 0; i < orphaned.length; i++) {
             var o = orphaned[i];
             html += '<div class="orphanRow" style="display:flex; align-items:center; gap:0.5em; margin:0.3em 0; flex-wrap:wrap;">';
-            html += '<span>"' + escapeHtml(o.Name) + '" (was id ' + o.OldId + ') is gone.</span>';
+            html += '<span>"' + escapeHtml(o.Name) + '" (id ' + o.OldId + ') is unavailable.</span>';
             if (o.SuggestedId) {
                 html += '<button type="button" class="raised button-secondary btnApplyOrphanFix" ' +
                     'data-old-id="' + o.OldId + '" data-new-id="' + o.SuggestedId + '" style="padding:0.2em 0.7em; font-size:0.85em;">' +
@@ -1622,14 +1664,7 @@ function (BaseView, loading) {
                 var newBox = view.querySelector('.categoryCheckbox[data-category-id="' + newId + '"]');
                 if (newBox) newBox.checked = true;
 
-                updateCategoryCountBadge(view, 'live');
-
-                var row = btn.closest ? btn.closest('.orphanRow') : btn.parentNode;
-                if (row && row.parentNode) row.parentNode.removeChild(row);
-                if (!banner.querySelector('.btnApplyOrphanFix')) {
-                    banner.style.display = 'none';
-                    banner.innerHTML = '';
-                }
+                updateLiveCategoryEditor(instance);
             });
         }
     }
@@ -1637,6 +1672,7 @@ function (BaseView, loading) {
     function renderCategoryList(view, listSelector, categories, checkboxClass, selectedIds) {
         var listEl = view.querySelector(listSelector);
         if (!listEl) return;
+        if (checkboxClass !== 'categoryCheckbox') categories = withRememberedCategories(categories, selectedIds);
         var html = '';
         for (var i = 0; i < categories.length; i++) {
             var cat = categories[i];
@@ -1649,6 +1685,24 @@ function (BaseView, loading) {
             html += '</div>';
         }
         listEl.innerHTML = html;
+    }
+
+    function withRememberedCategories(categories, selectedIds) {
+        var known = new Set();
+        var result = [];
+        categories.forEach(function (category) {
+            var id = Number(category.CategoryId);
+            if (!Number.isInteger(id) || id <= 0 || known.has(id)) return;
+            known.add(id);
+            result.push({ CategoryId: id, CategoryName: category.CategoryName || 'Category ' + id });
+        });
+        (selectedIds || []).forEach(function (value) {
+            var id = Number(value);
+            if (!Number.isInteger(id) || id <= 0 || known.has(id)) return;
+            known.add(id);
+            result.push({ CategoryId: id, CategoryName: 'Currently unavailable (ID ' + id + ')' });
+        });
+        return result;
     }
 
     // Disable checkboxes in dstClass whose IDs are already checked in srcClass.
@@ -1676,7 +1730,9 @@ function (BaseView, loading) {
     }
 
     function crossDisableVodCategories(view) {
-        if (view.querySelector('.chkEnableGenreBasedLibraryRouting').checked) {
+        if (view.querySelector('.chkEnableGenreBasedLibraryRouting').checked ||
+            view.querySelector('.selMovieSourceMode').value === 'all' ||
+            view.querySelector('.selDocumentarySourceMode').value === 'all') {
             clearCategoryDisables(view, 'vodCategoryCheckbox');
             clearCategoryDisables(view, 'documentaryCategoryCheckbox');
             return;
@@ -1709,59 +1765,139 @@ function (BaseView, loading) {
     }
 
     function updateGenreRoutingNotices(view) {
-        var enabled = view.querySelector('.chkEnableGenreBasedLibraryRouting').checked;
-        var documentaryNotice = view.querySelector('.documentaryGenreRoutingNotice');
-        var docuSeriesNotice = view.querySelector('.docuSeriesGenreRoutingNotice');
-        if (documentaryNotice) documentaryNotice.style.display = enabled ? '' : 'none';
-        if (docuSeriesNotice) docuSeriesNotice.style.display = enabled ? '' : 'none';
+        updateLibrarySourcePanels(view);
+    }
+
+    function resolveVodCategoryMode(mode, ids) {
+        return mode === 'all' || mode === 'selected' ? mode : ((ids || []).length ? 'selected' : 'all');
+    }
+
+    function updateLibrarySourcePanels(view) {
+        var routeByGenre = view.querySelector('.chkEnableGenreBasedLibraryRouting').checked;
+        var scopes = {};
+        var panels = {
+            vod: ['Movies', '.selMovieSourceMode'],
+            documentary: ['Documentaries', '.selDocumentarySourceMode', 'Movies'],
+            series: ['Series'],
+            docuSeries: ['DocuSeries', null, 'TV Shows']
+        };
+        Object.keys(panels).forEach(function (type) {
+            var panel = view.querySelector('.tab' + panels[type][0]);
+            var summary = panel && panel.querySelector('.librarySourceSummary');
+            if (!summary) return;
+            var ui = libraryCategoryUi(type);
+            var folder = folderUi(ui.folder);
+            var multi = view.querySelector(folder.select).value === 'custom';
+            var inherited = routeByGenre && panels[type][2];
+            var modeSelector = panels[type][1];
+            var all = !multi && modeSelector && view.querySelector(modeSelector).value === 'all';
+            var selected = view.querySelectorAll('.' + ui.checkbox + ':checked').length;
+            var flat = view.querySelector(folder.single);
+            flat.style.display = multi || inherited ? 'none' : '';
+            flat.querySelector('.libraryFlatCategories').style.display = all ? 'none' : '';
+            var mappings = multi ? readFolderMappings(view, ui.folder) : [];
+            var mapped = new Set();
+            var duplicate = new Set();
+            mappings.forEach(function (entry) {
+                entry.ids.forEach(function (id) {
+                    if (mapped.has(id)) duplicate.add(id);
+                    mapped.add(id);
+                });
+            });
+            scopes[type] = all ? 'All provider categories are included.' :
+                (multi ? mapped.size : selected) === 0 ? 'No source categories selected. Sync is skipped.' :
+                    multi ? mapped.size + ' categories assigned to output folders.' :
+                    selected + ' selected ' + (selected === 1 ? 'category.' : 'categories.');
+            if (inherited) {
+                var parent = type === 'documentary' ? 'vod' : 'series';
+                summary.textContent = 'Inherited from ' + inherited + ': ' + scopes[parent] +
+                    (multi ? (mappings.length ? ' The folder assignments below still apply to this library.' :
+                        ' Assign categories to output folders below before syncing.') : '');
+            } else {
+                summary.textContent = scopes[type];
+            }
+            panel.querySelector('.libraryMappingWarning').textContent = duplicate.size
+                ? duplicate.size + (duplicate.size === 1 ? ' category maps' : ' categories map') +
+                    ' to more than one folder. The last assignment wins.' : '';
+        });
     }
 
     // ---- Live TV Categories ----
 
-    function loadCategories(instance) {
+    function getLiveCategoryMode(config) {
+        var mode = String(config.LiveCategoryMode || '').toLowerCase();
+        if (mode === 'all' || mode === 'selected') return mode;
+        return (config.SelectedLiveCategoryIds || []).length ? 'selected' : 'all';
+    }
+
+    function applyLiveCategoryFilters(view) {
+        var search = view.querySelector('.liveCategorySearch').value.trim().toLowerCase();
+        var excludedOnly = view.querySelector('.chkShowExcludedLiveCategories').checked;
+        var boxes = view.querySelectorAll('.categoryCheckbox');
+        for (var i = 0; i < boxes.length; i++) {
+            var row = boxes[i].closest('.checkboxContainer');
+            row.style.display = (!excludedOnly || !boxes[i].checked) &&
+                row.textContent.toLowerCase().indexOf(search) >= 0 ? '' : 'none';
+        }
+    }
+
+    function updateLiveCategoryEditor(instance) {
         var view = instance.view;
-        var listEl = view.querySelector('.categoriesList');
+        var selectedMode = view.querySelector('.selLiveCategoryMode').value === 'selected';
+        view.querySelector('.liveCategoryEditor').style.display = selectedMode ? '' : 'none';
+        var summary = view.querySelector('.liveCategorySelectionSummary');
+        if (!selectedMode) {
+            summary.textContent = 'All available categories are included. Your saved selection is kept for when you switch back.';
+            return;
+        }
+
+        var available = instance.loadedCategories.length;
+        var retained = instance.selectedCategoryIds.length;
+        if (!retained) {
+            summary.textContent = 'No categories selected. Saving this selection exposes no channels.';
+        } else if (!available) {
+            summary.textContent = 'Your selected categories are saved. Refresh Categories to see which are currently available.';
+        } else {
+            var visibleSelected = view.querySelectorAll('.categoryCheckbox:checked').length;
+            var unavailable = Math.max(0, retained - visibleSelected);
+            summary.textContent = visibleSelected + ' of ' + available + ' available categories selected.' +
+                (unavailable ? ' ' + unavailable + ' unavailable selection(s) remembered.' : '') +
+                (!visibleSelected ? ' Other categories will stay excluded.' : '');
+        }
+        view.querySelector('.btnLoadCategories').disabled = !!instance.isLoadingLiveCategories;
+        view.querySelector('.btnSelectAllCategories').disabled = available === 0;
+        view.querySelector('.btnDeselectAllCategories').disabled = retained === 0;
+        applyLiveCategoryFilters(view);
+        renderOrphanedLiveCategories(view, instance, instance.liveOrphanedCategories);
+    }
+
+    function loadCategories(instance) {
+        if (instance.isLoadingLiveCategories) return;
+        var view = instance.view;
         var loadingEl = view.querySelector('.categoriesLoading');
-
+        var resultEl = view.querySelector('.liveCategoryLoadResult');
+        instance.isLoadingLiveCategories = true;
         loadingEl.style.display = 'block';
-        listEl.innerHTML = '';
+        resultEl.textContent = '';
+        updateLiveCategoryEditor(instance);
 
-        var apiUrl = ApiClient.getUrl('XC2EMBY/Categories/Live');
-
-        ApiClient.getJSON(apiUrl).then(function (categories) {
-            loadingEl.style.display = 'none';
-            instance.loadedCategories = categories;
-
-            if (!categories || categories.length === 0) {
-                listEl.innerHTML = '<div style="opacity:0.5;">No categories found. Check your provider connection settings.</div>';
+        ApiClient.getJSON(ApiClient.getUrl('XC2EMBY/Categories/Live')).then(function (categories) {
+            if (!Array.isArray(categories) || categories.length === 0) {
+                resultEl.textContent = 'No categories returned. Existing selections were kept.';
                 return;
             }
-
-            var html = '';
-            for (var i = 0; i < categories.length; i++) {
-                var cat = categories[i];
-                var checked = instance.selectedCategoryIds.indexOf(cat.CategoryId) >= 0 ? ' checked' : '';
-                html += '<div class="checkboxContainer" style="margin:0.15em 0;">';
-                html += '<label style="display:flex; align-items:center; cursor:pointer;">';
-                html += '<input type="checkbox" class="categoryCheckbox" data-category-id="' + cat.CategoryId + '"' + checked + ' style="margin-right:0.5em;" />';
-                html += '<span>' + escapeHtml(cat.CategoryName) + '</span>';
-                html += '</label>';
-                html += '</div>';
-            }
-            listEl.innerHTML = html;
-
-            view.querySelector('.btnSelectAllCategories').disabled = false;
-            view.querySelector('.btnDeselectAllCategories').disabled = false;
-            updateCategoryCountBadge(view, 'live');
-
-            // The refresh just recomputed orphaned-category info server-side;
-            // re-fetch the saved config to pick it up and render the banner.
-            ApiClient.getPluginConfiguration(pluginId).then(function (freshConfig) {
-                renderOrphanedLiveCategories(view, instance, freshConfig.OrphanedLiveCategories);
+            instance.loadedCategories = categories;
+            renderCategoryList(view, '.categoriesList', categories, 'categoryCheckbox', instance.selectedCategoryIds);
+            // The refresh recomputed suggestions; do not overwrite unsaved selections.
+            return ApiClient.getPluginConfiguration(pluginId).then(function (freshConfig) {
+                instance.liveOrphanedCategories = freshConfig.OrphanedLiveCategories;
             }).catch(function () { /* non-critical */ });
         }).catch(function () {
+            resultEl.textContent = 'Could not load categories. Existing selections were kept.';
+        }).then(function () {
+            instance.isLoadingLiveCategories = false;
             loadingEl.style.display = 'none';
-            listEl.innerHTML = '<div style="color:#cc0000;">Failed to load categories. Save your connection settings first, then try again.</div>';
+            updateLiveCategoryEditor(instance);
         });
     }
 
@@ -1770,7 +1906,6 @@ function (BaseView, loading) {
         for (var i = 0; i < checkboxes.length; i++) {
             checkboxes[i].checked = checked;
         }
-        updateCategoryCountBadge(view, 'live');
     }
 
     function getSelectedCategoryIds(instance) {
@@ -1805,479 +1940,100 @@ function (BaseView, loading) {
         return ids;
     }
 
-    // ---- VOD Categories (single mode) ----
-
-    function loadVodCategories(instance) {
+    // The pair shares one provider catalog. A refresh updates only the page;
+    // settings and their task triggers are changed only by Save.
+    function refreshLibraryCategories(instance, kind) {
+        var requests = instance.categoryRequests || (instance.categoryRequests = {});
+        if (requests[kind]) return requests[kind];
         var view = instance.view;
-        var listEl = view.querySelector('.vodCategoriesList');
-        var loadingEl = view.querySelector('.vodCategoriesLoading');
-        var statusEl = view.querySelector('.vodCategoriesStatus');
-
-        loadingEl.style.display = 'block';
-        listEl.innerHTML = '';
-
-        var apiUrl = ApiClient.getUrl('XC2EMBY/Categories/Vod');
-
-        ApiClient.getJSON(apiUrl).then(function (categories) {
-            loadingEl.style.display = 'none';
-            instance.loadedVodCategories = categories;
-
-            if (!categories || categories.length === 0) {
-                listEl.innerHTML = '<div style="opacity:0.5;">No VOD categories found. Check your provider connection settings.</div>';
-                return;
-            }
-
-            if (statusEl) statusEl.textContent = '';
-
-            var html = '';
-            for (var i = 0; i < categories.length; i++) {
-                var cat = categories[i];
-                var checked = instance.selectedVodCategoryIds.indexOf(cat.CategoryId) >= 0 ? ' checked' : '';
-                html += '<div class="checkboxContainer" style="margin:0.15em 0;">';
-                html += '<label style="display:flex; align-items:center; cursor:pointer;">';
-                html += '<input type="checkbox" class="vodCategoryCheckbox" data-category-id="' + cat.CategoryId + '"' + checked + ' style="margin-right:0.5em;" />';
-                html += '<span>' + escapeHtml(cat.CategoryName) + '</span>';
-                html += '</label>';
-                html += '</div>';
-            }
-            listEl.innerHTML = html;
-
-            view.querySelector('.btnSelectAllVodCategories').disabled = false;
-            view.querySelector('.btnDeselectAllVodCategories').disabled = false;
-            updateCategoryCountBadge(view, 'vod');
-            crossDisableVodCategories(view);
-        }).catch(function () {
-            loadingEl.style.display = 'none';
-            listEl.innerHTML = '<div style="color:#cc0000;">Failed to load VOD categories. Save your connection settings first, then try again.</div>';
-        });
-    }
-
-    function toggleAllVodCategories(view, checked) {
-        var checkboxes = view.querySelectorAll('.vodCategoryCheckbox');
-        for (var i = 0; i < checkboxes.length; i++) {
-            checkboxes[i].checked = checked;
+        var sources = kind === 'Vod' ? ['vod', 'documentary'] : ['series', 'docuSeries'];
+        var active = sources.map(libraryCategoryUi);
+        function setStatus(message, refreshing) {
+            active.forEach(function (ui) {
+                view.querySelectorAll(ui.status).forEach(function (el) { el.textContent = message; });
+                view.querySelectorAll(ui.refresh).forEach(function (el) { el.disabled = refreshing; });
+            });
         }
-        updateCategoryCountBadge(view, 'vod');
-        crossDisableVodCategories(view);
-    }
-
-    // ---- VOD Categories (multi/folder mode) ----
-
-    function loadVodCategoriesMulti(instance) {
-        var view = instance.view;
-        var statusEl = view.querySelector('.vodCategoriesMultiStatus');
-        statusEl.textContent = 'Loading...';
-        statusEl.style.opacity = '0.5';
-
-        var apiUrl = ApiClient.getUrl('XC2EMBY/Categories/Vod');
-
-        ApiClient.getJSON(apiUrl).then(function (categories) {
-            instance.loadedVodCategories = categories || [];
-
-            if (!categories || categories.length === 0) {
-                statusEl.textContent = 'No VOD categories found.';
-                statusEl.style.color = '#cc0000'; statusEl.style.opacity = '1';
-                clearFolderCardCategories(view, 'movie');
-                return;
-            }
-
-            statusEl.textContent = 'Loaded ' + categories.length + ' categories';
-            statusEl.style.color = accentColor; statusEl.style.opacity = '1';
-            populateFolderCheckboxes(view, 'movie', categories);
-        }).catch(function () {
-            statusEl.textContent = 'Failed to load categories. Save connection settings first.';
-            statusEl.style.color = '#cc0000'; statusEl.style.opacity = '1';
-        });
-    }
-
-    function getSelectedVodCategoryIds(instance) {
-        var view = instance.view;
-        var mode = view.querySelector('.selMovieFolderMode').value;
-
-        if (mode === 'custom') {
-            // Union of all checked IDs across all folder cards
-            var allCheckboxes = view.querySelectorAll('.movieFoldersList .folderCategoryCheckbox');
-            if (allCheckboxes.length === 0) {
-                return instance.selectedVodCategoryIds;
-            }
-            var ids = [];
-            var seen = {};
-            for (var i = 0; i < allCheckboxes.length; i++) {
-                if (allCheckboxes[i].checked) {
-                    var id = parseInt(allCheckboxes[i].getAttribute('data-category-id'), 10);
-                    if (!seen[id]) {
-                        ids.push(id);
-                        seen[id] = true;
-                    }
+        setStatus('Fetching categories…', true);
+        requests[kind] = ApiClient.getJSON(ApiClient.getUrl('XC2EMBY/Categories/' + kind, { FetchOnly: true }))
+            .then(function (categories) {
+                if (requests !== instance.categoryRequests) return;
+                if (!Array.isArray(categories) || !categories.length) {
+                    setStatus('No categories returned. Selections were kept.', false);
+                    return;
                 }
-            }
-            return ids;
-        }
-
-        // Single mode: flat checkboxes
-        var checkboxes = view.querySelectorAll('.vodCategoryCheckbox');
-        var ids = [];
-        for (var i = 0; i < checkboxes.length; i++) {
-            if (checkboxes[i].checked) {
-                ids.push(parseInt(checkboxes[i].getAttribute('data-category-id'), 10));
-            }
-        }
-        if (checkboxes.length === 0) {
-            return instance.selectedVodCategoryIds;
-        }
-        return ids;
+                instance['refreshed' + kind + 'Categories'] = categories;
+                sources.forEach(function (type) {
+                    var ui = libraryCategoryUi(type);
+                    var previous = selectedCategoryIds(view.querySelectorAll('.' + ui.checkbox), instance[ui.selected]);
+                    instance[ui.loaded] = categories;
+                    renderCategoryList(view, ui.list, categories, ui.checkbox, previous);
+                    setCategoryBulkButtons(view, type);
+                    populateFolderCheckboxes(view, ui.folder, categories);
+                    updateCategoryCountBadge(view, type);
+                    var search = view.querySelector('.' + type + 'CategorySearch');
+                    if (search) filterCategoryList(view, ui.list, search.value);
+                });
+                if (kind === 'Vod') crossDisableVodCategories(view);
+                else crossDisableSeriesCategories(view);
+                updateLibrarySourcePanels(view);
+                setStatus('Loaded ' + categories.length + ' from saved provider settings.', false);
+            }).catch(function () {
+                if (requests === instance.categoryRequests)
+                    setStatus('Couldn’t load categories. Check saved provider settings. Selections were kept.', false);
+            }).then(function () {
+                delete requests[kind];
+            });
+        return requests[kind];
     }
 
-    // ---- Documentary Categories ----
+    function libraryCategoryUi(type) {
+        var suffix = { vod: 'Vod', documentary: 'Documentary', series: 'Series', docuSeries: 'DocuSeries' }[type];
+        var prefix = '.' + type + 'Categories';
+        return {
+            kind: type === 'vod' || type === 'documentary' ? 'Vod' : 'Series',
+            folder: type === 'vod' ? 'movie' : type,
+            checkbox: type + 'CategoryCheckbox', list: prefix + 'List',
+            loaded: 'loaded' + suffix + 'Categories', selected: 'selected' + suffix + 'CategoryIds',
+            selectAll: '.btnSelectAll' + suffix + 'Categories', deselectAll: '.btnDeselectAll' + suffix + 'Categories',
+            status: prefix + 'Status, ' + prefix + 'MultiStatus',
+            refresh: '.btnLoad' + suffix + 'Categories, .btnLoad' + suffix + 'CategoriesMulti'
+        };
+    }
 
-    function loadDocumentaryCategories(instance) {
+    function selectedCategoryIds(boxes, fallback) {
+        if (!boxes.length) return fallback || [];
+        return Array.from(boxes).filter(function (box) { return box.checked; })
+            .map(function (box) { return Number(box.getAttribute('data-category-id')); });
+    }
+
+    function sourceCategoryIds(instance, type) {
         var view = instance.view;
-        loadVodLikeCategories(instance, {
-            list: '.documentaryCategoriesList',
-            loading: '.documentaryCategoriesLoading',
-            status: '.documentaryCategoriesStatus',
-            checkboxClass: 'documentaryCategoryCheckbox',
-            selectedIds: instance.selectedDocumentaryCategoryIds,
-            selectAll: '.btnSelectAllDocumentaryCategories',
-            deselectAll: '.btnDeselectAllDocumentaryCategories',
-            countType: 'documentary',
-            folderType: 'documentary',
-            loadedSetter: function (categories) { instance.loadedDocumentaryCategories = categories; },
-            emptyMessage: 'No documentary categories found. Check your provider connection settings.',
-            failMessage: 'Failed to load documentary categories. Save your connection settings first, then try again.'
-        });
-    }
-
-    function loadDocumentaryCategoriesMulti(instance) {
-        loadVodLikeCategoriesMulti(instance, {
-            status: '.documentaryCategoriesMultiStatus',
-            folderType: 'documentary',
-            loadedSetter: function (categories) { instance.loadedDocumentaryCategories = categories || []; },
-            emptyMessage: 'No documentary categories found.'
-        });
-    }
-
-    function toggleAllDocumentaryCategories(view, checked) {
-        var checkboxes = view.querySelectorAll('.documentaryCategoryCheckbox');
-        for (var i = 0; i < checkboxes.length; i++) {
-            checkboxes[i].checked = checked;
+        var ui = libraryCategoryUi(type);
+        var folder = folderUi(ui.folder);
+        if (view.querySelector(folder.select).value === 'custom') {
+            return Array.from(new Set(readFolderMappings(view, ui.folder).flatMap(function (entry) { return entry.ids; })));
         }
-        updateCategoryCountBadge(view, 'documentary');
-        crossDisableVodCategories(view);
+        return selectedCategoryIds(view.querySelectorAll('.' + ui.checkbox), instance[ui.selected]);
     }
 
-    function getSelectedDocumentaryCategoryIds(instance) {
-        return getSelectedVodLikeCategoryIds(instance, '.selDocumentaryFolderMode', '.documentaryFoldersList', '.documentaryCategoryCheckbox', instance.selectedDocumentaryCategoryIds);
+    function setCategoryBulkButtons(view, type) {
+        var ui = libraryCategoryUi(type);
+        var any = view.querySelectorAll('.' + ui.checkbox).length > 0;
+        view.querySelector(ui.selectAll).disabled = !any;
+        view.querySelector(ui.deselectAll).disabled = !any;
     }
 
-    function loadVodLikeCategories(instance, options) {
-        var view = instance.view;
-        var listEl = view.querySelector(options.list);
-        var loadingEl = view.querySelector(options.loading);
-        var statusEl = view.querySelector(options.status);
-
-        loadingEl.style.display = 'block';
-        listEl.innerHTML = '';
-
-        ApiClient.getJSON(ApiClient.getUrl('XC2EMBY/Categories/Vod')).then(function (categories) {
-            loadingEl.style.display = 'none';
-            options.loadedSetter(categories);
-
-            if (!categories || categories.length === 0) {
-                listEl.innerHTML = '<div style="opacity:0.5;">' + options.emptyMessage + '</div>';
-                return;
-            }
-
-            if (statusEl) statusEl.textContent = '';
-            renderCategoryList(view, options.list, categories, options.checkboxClass, options.selectedIds);
-            view.querySelector(options.selectAll).disabled = false;
-            view.querySelector(options.deselectAll).disabled = false;
-            updateCategoryCountBadge(view, options.countType);
-            populateFolderCheckboxes(view, options.folderType, categories);
-            crossDisableVodCategories(view);
-        }).catch(function () {
-            loadingEl.style.display = 'none';
-            listEl.innerHTML = '<div style="color:#cc0000;">' + options.failMessage + '</div>';
+    function toggleLibraryCategories(view, type, checked) {
+        var ui = libraryCategoryUi(type);
+        view.querySelectorAll('.' + ui.checkbox).forEach(function (box) {
+            // Select All must not select a category assigned to the paired library.
+            if (!checked || !box.disabled) box.checked = checked;
         });
-    }
-
-    function loadVodLikeCategoriesMulti(instance, options) {
-        var view = instance.view;
-        var statusEl = view.querySelector(options.status);
-        statusEl.textContent = 'Loading...';
-        statusEl.style.opacity = '0.5';
-
-        ApiClient.getJSON(ApiClient.getUrl('XC2EMBY/Categories/Vod')).then(function (categories) {
-            options.loadedSetter(categories);
-
-            if (!categories || categories.length === 0) {
-                statusEl.textContent = options.emptyMessage;
-                statusEl.style.color = '#cc0000'; statusEl.style.opacity = '1';
-                clearFolderCardCategories(view, options.folderType);
-                return;
-            }
-
-            statusEl.textContent = 'Loaded ' + categories.length + ' categories';
-            statusEl.style.color = accentColor; statusEl.style.opacity = '1';
-            populateFolderCheckboxes(view, options.folderType, categories);
-        }).catch(function () {
-            statusEl.textContent = 'Failed to load categories. Save connection settings first.';
-            statusEl.style.color = '#cc0000'; statusEl.style.opacity = '1';
-        });
-    }
-
-    function getSelectedVodLikeCategoryIds(instance, modeSelector, folderListSelector, checkboxSelector, fallbackIds) {
-        var view = instance.view;
-        var mode = view.querySelector(modeSelector).value;
-
-        if (mode === 'custom') {
-            var allCheckboxes = view.querySelectorAll(folderListSelector + ' .folderCategoryCheckbox');
-            if (allCheckboxes.length === 0) {
-                return fallbackIds;
-            }
-            var ids = [];
-            var seen = {};
-            for (var i = 0; i < allCheckboxes.length; i++) {
-                if (allCheckboxes[i].checked) {
-                    var id = parseInt(allCheckboxes[i].getAttribute('data-category-id'), 10);
-                    if (!seen[id]) {
-                        ids.push(id);
-                        seen[id] = true;
-                    }
-                }
-            }
-            return ids;
-        }
-
-        var checkboxes = view.querySelectorAll(checkboxSelector);
-        var selected = [];
-        for (var j = 0; j < checkboxes.length; j++) {
-            if (checkboxes[j].checked) {
-                selected.push(parseInt(checkboxes[j].getAttribute('data-category-id'), 10));
-            }
-        }
-        return checkboxes.length === 0 ? fallbackIds : selected;
-    }
-
-    // ---- Series Categories (single mode) ----
-
-    function loadSeriesCategories(instance) {
-        var view = instance.view;
-        var listEl = view.querySelector('.seriesCategoriesList');
-        var loadingEl = view.querySelector('.seriesCategoriesLoading');
-        var statusEl = view.querySelector('.seriesCategoriesStatus');
-
-        loadingEl.style.display = 'block';
-        listEl.innerHTML = '';
-
-        var apiUrl = ApiClient.getUrl('XC2EMBY/Categories/Series');
-
-        ApiClient.getJSON(apiUrl).then(function (categories) {
-            loadingEl.style.display = 'none';
-            instance.loadedSeriesCategories = categories;
-
-            if (!categories || categories.length === 0) {
-                listEl.innerHTML = '<div style="opacity:0.5;">No series categories found. Check your provider connection settings.</div>';
-                return;
-            }
-
-            if (statusEl) statusEl.textContent = '';
-
-            var html = '';
-            for (var i = 0; i < categories.length; i++) {
-                var cat = categories[i];
-                var checked = instance.selectedSeriesCategoryIds.indexOf(cat.CategoryId) >= 0 ? ' checked' : '';
-                html += '<div class="checkboxContainer" style="margin:0.15em 0;">';
-                html += '<label style="display:flex; align-items:center; cursor:pointer;">';
-                html += '<input type="checkbox" class="seriesCategoryCheckbox" data-category-id="' + cat.CategoryId + '"' + checked + ' style="margin-right:0.5em;" />';
-                html += '<span>' + escapeHtml(cat.CategoryName) + '</span>';
-                html += '</label>';
-                html += '</div>';
-            }
-            listEl.innerHTML = html;
-
-            view.querySelector('.btnSelectAllSeriesCategories').disabled = false;
-            view.querySelector('.btnDeselectAllSeriesCategories').disabled = false;
-            updateCategoryCountBadge(view, 'series');
-        }).catch(function () {
-            loadingEl.style.display = 'none';
-            listEl.innerHTML = '<div style="color:#cc0000;">Failed to load series categories. Save your connection settings first, then try again.</div>';
-        });
-    }
-
-    function toggleAllSeriesCategories(view, checked) {
-        var checkboxes = view.querySelectorAll('.seriesCategoryCheckbox');
-        for (var i = 0; i < checkboxes.length; i++) {
-            checkboxes[i].checked = checked;
-        }
-        updateCategoryCountBadge(view, 'series');
-        crossDisableSeriesCategories(view);
-    }
-
-    // ---- Series Categories (multi/folder mode) ----
-
-    function loadSeriesCategoriesMulti(instance) {
-        var view = instance.view;
-        var statusEl = view.querySelector('.seriesCategoriesMultiStatus');
-        statusEl.textContent = 'Loading...';
-        statusEl.style.opacity = '0.5';
-
-        var apiUrl = ApiClient.getUrl('XC2EMBY/Categories/Series');
-
-        ApiClient.getJSON(apiUrl).then(function (categories) {
-            instance.loadedSeriesCategories = categories || [];
-
-            if (!categories || categories.length === 0) {
-                statusEl.textContent = 'No series categories found.';
-                statusEl.style.color = '#cc0000'; statusEl.style.opacity = '1';
-                clearFolderCardCategories(view, 'series');
-                return;
-            }
-
-            statusEl.textContent = 'Loaded ' + categories.length + ' categories';
-            statusEl.style.color = accentColor; statusEl.style.opacity = '1';
-            populateFolderCheckboxes(view, 'series', categories);
-        }).catch(function () {
-            statusEl.textContent = 'Failed to load categories. Save connection settings first.';
-            statusEl.style.color = '#cc0000'; statusEl.style.opacity = '1';
-        });
-    }
-
-    function getSelectedSeriesCategoryIds(instance) {
-        var view = instance.view;
-        var mode = view.querySelector('.selSeriesFolderMode').value;
-
-        if (mode === 'custom') {
-            var allCheckboxes = view.querySelectorAll('.seriesFoldersList .folderCategoryCheckbox');
-            if (allCheckboxes.length === 0) {
-                return instance.selectedSeriesCategoryIds;
-            }
-            var ids = [];
-            var seen = {};
-            for (var i = 0; i < allCheckboxes.length; i++) {
-                if (allCheckboxes[i].checked) {
-                    var id = parseInt(allCheckboxes[i].getAttribute('data-category-id'), 10);
-                    if (!seen[id]) {
-                        ids.push(id);
-                        seen[id] = true;
-                    }
-                }
-            }
-            return ids;
-        }
-
-        var checkboxes = view.querySelectorAll('.seriesCategoryCheckbox');
-        var ids = [];
-        for (var i = 0; i < checkboxes.length; i++) {
-            if (checkboxes[i].checked) {
-                ids.push(parseInt(checkboxes[i].getAttribute('data-category-id'), 10));
-            }
-        }
-        if (checkboxes.length === 0) {
-            return instance.selectedSeriesCategoryIds;
-        }
-        return ids;
-    }
-
-    // ---- Docu Series Categories ----
-
-    function loadDocuSeriesCategories(instance) {
-        loadSeriesLikeCategories(instance, {
-            list: '.docuSeriesCategoriesList',
-            loading: '.docuSeriesCategoriesLoading',
-            status: '.docuSeriesCategoriesStatus',
-            checkboxClass: 'docuSeriesCategoryCheckbox',
-            selectedIds: instance.selectedDocuSeriesCategoryIds,
-            selectAll: '.btnSelectAllDocuSeriesCategories',
-            deselectAll: '.btnDeselectAllDocuSeriesCategories',
-            countType: 'docuSeries',
-            folderType: 'docuSeries',
-            loadedSetter: function (categories) { instance.loadedDocuSeriesCategories = categories; },
-            emptyMessage: 'No docu series categories found. Check your provider connection settings.',
-            failMessage: 'Failed to load docu series categories. Save your connection settings first, then try again.'
-        });
-    }
-
-    function loadDocuSeriesCategoriesMulti(instance) {
-        loadSeriesLikeCategoriesMulti(instance, {
-            status: '.docuSeriesCategoriesMultiStatus',
-            folderType: 'docuSeries',
-            loadedSetter: function (categories) { instance.loadedDocuSeriesCategories = categories || []; },
-            emptyMessage: 'No docu series categories found.'
-        });
-    }
-
-    function toggleAllDocuSeriesCategories(view, checked) {
-        var checkboxes = view.querySelectorAll('.docuSeriesCategoryCheckbox');
-        for (var i = 0; i < checkboxes.length; i++) {
-            checkboxes[i].checked = checked;
-        }
-        updateCategoryCountBadge(view, 'docuSeries');
-        crossDisableSeriesCategories(view);
-    }
-
-    function getSelectedDocuSeriesCategoryIds(instance) {
-        return getSelectedSeriesLikeCategoryIds(instance, '.selDocuSeriesFolderMode', '.docuSeriesFoldersList', '.docuSeriesCategoryCheckbox', instance.selectedDocuSeriesCategoryIds);
-    }
-
-    function loadSeriesLikeCategories(instance, options) {
-        var view = instance.view;
-        var listEl = view.querySelector(options.list);
-        var loadingEl = view.querySelector(options.loading);
-        var statusEl = view.querySelector(options.status);
-
-        loadingEl.style.display = 'block';
-        listEl.innerHTML = '';
-
-        ApiClient.getJSON(ApiClient.getUrl('XC2EMBY/Categories/Series')).then(function (categories) {
-            loadingEl.style.display = 'none';
-            options.loadedSetter(categories);
-
-            if (!categories || categories.length === 0) {
-                listEl.innerHTML = '<div style="opacity:0.5;">' + options.emptyMessage + '</div>';
-                return;
-            }
-
-            if (statusEl) statusEl.textContent = '';
-            renderCategoryList(view, options.list, categories, options.checkboxClass, options.selectedIds);
-            view.querySelector(options.selectAll).disabled = false;
-            view.querySelector(options.deselectAll).disabled = false;
-            updateCategoryCountBadge(view, options.countType);
-            populateFolderCheckboxes(view, options.folderType, categories);
-            crossDisableSeriesCategories(view);
-        }).catch(function () {
-            loadingEl.style.display = 'none';
-            listEl.innerHTML = '<div style="color:#cc0000;">' + options.failMessage + '</div>';
-        });
-    }
-
-    function loadSeriesLikeCategoriesMulti(instance, options) {
-        var view = instance.view;
-        var statusEl = view.querySelector(options.status);
-        statusEl.textContent = 'Loading...';
-        statusEl.style.opacity = '0.5';
-
-        ApiClient.getJSON(ApiClient.getUrl('XC2EMBY/Categories/Series')).then(function (categories) {
-            options.loadedSetter(categories);
-
-            if (!categories || categories.length === 0) {
-                statusEl.textContent = options.emptyMessage;
-                statusEl.style.color = '#cc0000'; statusEl.style.opacity = '1';
-                clearFolderCardCategories(view, options.folderType);
-                return;
-            }
-
-            statusEl.textContent = 'Loaded ' + categories.length + ' categories';
-            statusEl.style.color = accentColor; statusEl.style.opacity = '1';
-            populateFolderCheckboxes(view, options.folderType, categories);
-        }).catch(function () {
-            statusEl.textContent = 'Failed to load categories. Save connection settings first.';
-            statusEl.style.color = '#cc0000'; statusEl.style.opacity = '1';
-        });
-    }
-
-    function getSelectedSeriesLikeCategoryIds(instance, modeSelector, folderListSelector, checkboxSelector, fallbackIds) {
-        return getSelectedVodLikeCategoryIds(instance, modeSelector, folderListSelector, checkboxSelector, fallbackIds);
+        updateCategoryCountBadge(view, type);
+        if (ui.kind === 'Vod') crossDisableVodCategories(view);
+        else crossDisableSeriesCategories(view);
+        updateLibrarySourcePanels(view);
     }
 
     // ---- Sync operations ----
@@ -2313,7 +2069,7 @@ function (BaseView, loading) {
 
     function renderSyncResult(resultEl, result) {
         var total = result.Total || 0;
-        var completed = result.Completed || total;
+        var completed = typeof result.Completed === 'number' ? result.Completed : total;
         var progress = {
             Phase: result.Message || 'Complete',
             Total: total,
@@ -2460,13 +2216,15 @@ function (BaseView, loading) {
         });
     }
 
-    function stopSync(view, resultSelector) {
+    function stopSync(view, resultSelector, library) {
         var resultEl = view.querySelector(resultSelector);
         resultEl.innerHTML = '<span style="opacity:0.5;">Stopping sync...</span>';
 
         ApiClient.ajax({
             type: 'POST',
             url: ApiClient.getUrl('XC2EMBY/Sync/Stop'),
+            contentType: 'application/json',
+            data: JSON.stringify({ Library: library }),
             dataType: 'json'
         }).then(function (result) {
             setPillResult(resultEl, !!result.Success, result.Message || 'Stop requested.');
@@ -2703,60 +2461,88 @@ function (BaseView, loading) {
         loadPendingOrphans(view);
     }
 
+    function renderPendingOrphanGroups(groups) {
+        return groups.map(function (group) {
+            var paths = group.Paths || [];
+            return '<details style="margin:0.35em 0;">' +
+                '<summary style="cursor:pointer;">' + escapeHtml(group.Library || 'Unrecognized library') +
+                ' (' + paths.length + ')</summary>' +
+                '<pre style="max-height:16em; overflow:auto; margin:0.25em 0; padding:0.4em; font:0.85em monospace; white-space:pre-wrap; overflow-wrap:anywhere;">' +
+                escapeHtml(paths.join('\n')) + '</pre></details>';
+        }).join('');
+    }
+
     function loadPendingOrphans(view) {
         var card = view.querySelector('.dashboardPendingOrphansCard');
-        if (!card) return;
+        if (!card || card.orphanActionPending) return;
+        var commitBtn = view.querySelector('.btnCommitOrphans');
+        var dismissBtn = view.querySelector('.btnDismissOrphans');
+        var content = view.querySelector('.dashboardPendingOrphansContent');
+        var revision = (card.orphanReadRevision || 0) + 1;
+        card.orphanReadRevision = revision;
+        card.orphanReview = null;
+        commitBtn.disabled = true;
+        dismissBtn.disabled = true;
 
-        ApiClient.getJSON(ApiClient.getUrl('XC2EMBY/Sync/PendingOrphans')).then(function (result) {
-            if (!result || !result.Count || result.Count === 0) {
+        return ApiClient.getJSON(ApiClient.getUrl('XC2EMBY/Sync/PendingOrphans')).then(function (result) {
+            if (card.orphanReadRevision !== revision) return;
+            var count = result && Number(result.Count);
+            if (!count) {
                 card.style.display = 'none';
                 return;
             }
+            var groups = result.Groups || [{ Library: 'Staged files', Paths: result.Paths || [] }];
+            content.innerHTML = '<div style="margin-bottom:0.4em;">' + count + ' STRM files staged for review.</div>' +
+                renderPendingOrphanGroups(groups);
             card.style.display = '';
-            var content = view.querySelector('.dashboardPendingOrphansContent');
-            var paths = result.Paths || [];
-            var html = '<div style="font-size:0.85em; margin-bottom:0.4em; opacity:0.7;">' + result.Count + ' file(s) staged for deletion:</div>';
-            html += '<div style="max-height:180px; overflow-y:auto; font-size:0.82em; font-family:monospace; opacity:0.65; border:1px solid rgba(128,128,128,0.2); border-radius:4px; padding:0.4em 0.6em;">';
-            for (var i = 0; i < paths.length; i++) {
-                html += '<div style="white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">' + escapeHtml(paths[i]) + '</div>';
+            dismissBtn.disabled = false;
+            if (result.ReviewToken) {
+                card.orphanReview = { count: count, token: result.ReviewToken };
+                commitBtn.disabled = false;
             }
-            html += '</div>';
-            content.innerHTML = html;
         }).catch(function () {
-            card.style.display = 'none';
+            if (card.orphanReadRevision !== revision) return;
+            content.textContent = 'Could not load staged files. Reopen Dashboard to try again.';
         });
     }
 
     function commitPendingOrphans(view) {
         var card = view.querySelector('.dashboardPendingOrphansCard');
-        var result = view.querySelector('.pendingOrphansResult');
-        var commitBtn = view.querySelector('.btnCommitOrphans');
-        var dismissBtn = view.querySelector('.btnDismissOrphans');
-        if (result) result.innerHTML = '<span style="opacity:0.5;">Deleting orphans...</span>';
-        if (commitBtn) commitBtn.disabled = true;
-        if (dismissBtn) dismissBtn.disabled = true;
-
-        ApiClient.ajax({ type: 'POST', url: ApiClient.getUrl('XC2EMBY/Sync/PendingOrphans'), dataType: 'json' })
-            .then(function (data) {
-                if (result) setPillResult(result, data.Success, data.Message);
-                if (commitBtn) commitBtn.disabled = false;
-                if (dismissBtn) dismissBtn.disabled = false;
-                if (card) card.style.display = 'none';
-                loadDashboard(view);
-            })
-            .catch(function () {
-                if (result) setPillResult(result, false, 'Delete request failed.');
-                if (commitBtn) commitBtn.disabled = false;
-                if (dismissBtn) dismissBtn.disabled = false;
-            });
+        var review = card.orphanReview;
+        if (!review || card.orphanActionPending || !window.confirm(
+            'Delete up to ' + review.count + ' staged XC2EMBY STRM files? Only files that still pass the safety checks will be removed.')) return;
+        return runOrphanReviewAction(view, {
+            type: 'POST', contentType: 'application/json', data: JSON.stringify({ ReviewToken: review.token })
+        });
     }
 
     function dismissPendingOrphans(view) {
+        runOrphanReviewAction(view, { type: 'DELETE' });
+    }
+
+    function runOrphanReviewAction(view, request) {
         var card = view.querySelector('.dashboardPendingOrphansCard');
-        ApiClient.ajax({ type: 'DELETE', url: ApiClient.getUrl('XC2EMBY/Sync/PendingOrphans') })
-            .then(function () {
-                if (card) card.style.display = 'none';
-            });
+        if (card.orphanActionPending) return;
+        var result = view.querySelector('.pendingOrphansResult');
+        var commitBtn = view.querySelector('.btnCommitOrphans');
+        var dismissBtn = view.querySelector('.btnDismissOrphans');
+        var commit = request.type === 'POST';
+        card.orphanActionPending = true;
+        card.orphanReview = null;
+        card.orphanReadRevision = (card.orphanReadRevision || 0) + 1;
+        commitBtn.disabled = dismissBtn.disabled = true;
+        result.textContent = commit ? 'Checking and deleting staged files…' : 'Dismissing without deleting…';
+        request.url = ApiClient.getUrl('XC2EMBY/Sync/PendingOrphans');
+        request.dataType = 'json';
+        return ApiClient.ajax(request).then(function (data) {
+            setPillResult(result, !!data.Success, data.Message);
+        }).catch(function () {
+            setPillResult(result, false, 'Request failed. Recheck the staged list before trying again.');
+        }).then(function () {
+            card.orphanActionPending = false;
+            if (commit) loadDashboard(view);
+            else loadPendingOrphans(view);
+        });
     }
 
     function loadFailedItems(view) {
@@ -3277,12 +3063,14 @@ function (BaseView, loading) {
         var input = view.querySelector(inputSelector);
         if (!input) return;
         input.addEventListener('input', function () {
-            var filter = input.value.toLowerCase();
-            var items = view.querySelectorAll(listSelector + ' .checkboxContainer');
-            for (var i = 0; i < items.length; i++) {
-                var text = items[i].textContent.toLowerCase();
-                items[i].style.display = text.indexOf(filter) >= 0 ? '' : 'none';
-            }
+            filterCategoryList(view, listSelector, input.value);
+        });
+    }
+
+    function filterCategoryList(view, listSelector, value) {
+        var filter = value.toLowerCase();
+        view.querySelectorAll(listSelector + ' .checkboxContainer').forEach(function (item) {
+            item.style.display = item.textContent.toLowerCase().indexOf(filter) >= 0 ? '' : 'none';
         });
     }
 
@@ -3306,8 +3094,7 @@ function (BaseView, loading) {
             vod:    { badge: '.vodCategoryCountBadge',    checkbox: '.vodCategoryCheckbox' },
             documentary: { badge: '.documentaryCategoryCountBadge', checkbox: '.documentaryCategoryCheckbox' },
             series: { badge: '.seriesCategoryCountBadge', checkbox: '.seriesCategoryCheckbox' },
-            docuSeries: { badge: '.docuSeriesCategoryCountBadge', checkbox: '.docuSeriesCategoryCheckbox' },
-            live:   { badge: '.liveCategoryCountBadge',   checkbox: '.categoryCheckbox' }
+            docuSeries: { badge: '.docuSeriesCategoryCountBadge', checkbox: '.docuSeriesCategoryCheckbox' }
         };
         var entry = map[type];
         if (!entry) return;
@@ -3564,12 +3351,22 @@ function (BaseView, loading) {
     }
 
     function updateLiveRoutingControls(view) {
-        var shared = view.querySelector('.chkSharedLiveTvRelay').checked;
         var ts = view.querySelector('.selOutputFormat').value === 'ts';
-        view.querySelector('.chkLiveTvDirectPlay').disabled = shared && ts;
-        view.querySelector('.chkAdaptiveHlsFallback').disabled = shared || !ts;
-        view.querySelector('.txtAdaptiveHlsOverrideMinutes').disabled = shared || !ts ||
-            !view.querySelector('.chkAdaptiveHlsFallback').checked;
+        var relay = view.querySelector('.chkSharedLiveTvRelay');
+        var direct = view.querySelector('.chkLiveTvDirectPlay');
+        var fallback = view.querySelector('.chkAdaptiveHlsFallback');
+        var shared = ts && relay.checked;
+        relay.disabled = !ts;
+        direct.disabled = shared;
+        fallback.disabled = shared || !ts;
+        view.querySelector('.txtAdaptiveHlsOverrideMinutes').disabled = fallback.disabled || !fallback.checked;
+        var message = shared
+            ? 'MPEG-TS · Shared Relay: same-channel viewers share one provider connection through Emby. Provider Direct Play and automatic HLS fallback are inactive.'
+            : (ts ? 'MPEG-TS' : 'HLS') + (direct.checked
+                ? ' · Compatible clients may play directly from the provider. Provider connections are not guaranteed to be shared.'
+                : ' · Playback goes through Emby. Shared playback across client types is not guaranteed.');
+        if (!fallback.disabled && fallback.checked) message += ' Adaptive HLS fallback is enabled.';
+        view.querySelector('.liveRoutingSummary').textContent = message;
     }
 
     return View;

@@ -317,6 +317,7 @@ namespace Emby.Xtream.Plugin
             target.CacheDurationMinutes = source.CacheDurationMinutes > 0 ? source.CacheDurationMinutes : 360;
             target.EpgDaysToFetch = source.EpgDaysToFetch;
             target.EpgTimeShiftHours = source.EpgTimeShiftHours;
+            target.LiveCategoryMode = source.LiveCategoryMode;
             target.SelectedLiveCategoryIds = source.SelectedLiveCategoryIds ?? new int[0];
             target.IncludeAdultChannels = source.IncludeAdultChannels;
             target.IncludeGroupTitleInM3U = source.IncludeGroupTitleInM3U;
@@ -325,6 +326,8 @@ namespace Emby.Xtream.Plugin
             target.SyncMovies = source.SyncMovies;
             target.StrmLibraryPath = source.StrmLibraryPath;
             target.MovieRootFolderName = string.IsNullOrWhiteSpace(source.MovieRootFolderName) ? target.MovieRootFolderName : source.MovieRootFolderName;
+            target.VodCategoryMode = source.VodCategoryMode;
+            target.DocumentaryCategoryMode = source.DocumentaryCategoryMode;
             target.SelectedVodCategoryIds = source.SelectedVodCategoryIds ?? new int[0];
             target.MovieFolderMode = source.MovieFolderMode;
             target.MovieFolderMappings = source.MovieFolderMappings;

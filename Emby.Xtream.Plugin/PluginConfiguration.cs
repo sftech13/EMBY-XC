@@ -34,6 +34,8 @@ namespace Emby.Xtream.Plugin
         public double EpgTimeShiftHours { get; set; }
 
         // Category filtering
+        // Empty on legacy installs: infer All or Selected from the saved IDs.
+        public string LiveCategoryMode { get; set; } = string.Empty;
         public int[] SelectedLiveCategoryIds { get; set; } = new int[0];
         public bool IncludeAdultChannels { get; set; }
         public bool IncludeGroupTitleInM3U { get; set; } = true;
@@ -49,6 +51,7 @@ namespace Emby.Xtream.Plugin
         public bool SyncMovies { get; set; }
         public string StrmLibraryPath { get; set; } = "/config/xtream";
         public string MovieRootFolderName { get; set; } = "Movies";
+        public string VodCategoryMode { get; set; } = string.Empty;
         public int[] SelectedVodCategoryIds { get; set; } = new int[0];
         public string MovieFolderMode { get; set; } = "single";
         public string MovieFolderMappings { get; set; } = string.Empty;
@@ -56,6 +59,7 @@ namespace Emby.Xtream.Plugin
         // Documentary Movies
         public bool SyncDocumentaries { get; set; }
         public string DocumentaryRootFolderName { get; set; } = "Documentaries";
+        public string DocumentaryCategoryMode { get; set; } = string.Empty;
         public int[] SelectedDocumentaryCategoryIds { get; set; } = new int[0];
         public string DocumentaryFolderMode { get; set; } = "single";
         public string DocumentaryFolderMappings { get; set; } = string.Empty;

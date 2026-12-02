@@ -45,7 +45,7 @@
 
 ## Features Overview
 
-> Current release: **v1.1.154** — see [CHANGELOG.md](CHANGELOG.md) for full version history.
+> Current release: **v1.1.155** — see [CHANGELOG.md](CHANGELOG.md) for full version history.
 
 ### Live TV
 - Registers as a native Emby tuner host — channels appear in Live TV just like any other tuner
@@ -180,29 +180,27 @@ The config page tabs are ordered as: **Dashboard**, **Live TV**, **Movies**, **D
 | Server URL | Full URL to your Xtream server, e.g. `http://server.example.com:8080` |
 | Username | Your Xtream account username |
 | Password | Your Xtream account password |
-| HTTP User-Agent | Optional custom `User-Agent` header sent with all provider requests |
+| HTTP User-Agent | Optional provider-required header under **Connection Troubleshooting** |
 
-Click **Test Connection** to verify credentials before saving.
+Click **Test Connection** to verify provider account access using the URL, credentials and User-Agent currently in the form. This does not test media playback.
 
 #### STRM Library Path
 
 The base directory where Movies, Documentaries, TV Shows, and Docu Series folders will be created. Example: `/media/xtream` -> movies go to `/media/xtream/Movies`, series go to `/media/xtream/TV Shows`.
 
-Use the **Browse** buttons to navigate the server filesystem for the root path and each content folder field. The path is validated automatically when it changes.
+Use **Browse** to navigate the server filesystem. The write check applies to the STRM root only; it does not verify the permissions of every library destination.
 
 Folder fields can be either:
 - a folder name under the STRM library root, such as `Movies`
 - a full absolute path, such as `/media/Movies`
 
-#### Guide (EPG)
+#### File Cleanup and Advanced Settings
 
-| Setting | Options | Description |
-|---|---|---|
-| EPG Source | Xtream Server / Custom URL / Disabled | Where to fetch guide data from |
-| Custom XMLTV URL | URL | Used only when source is set to Custom URL |
-| EPG Cache (minutes) | 1–1440 | How long to cache the XMLTV document before re-fetching |
-| EPG Days to Fetch | 1–30 | How many days ahead of guide data to request |
-| M3U Cache (minutes) | 1–1440 | How long to cache the generated M3U playlist |
+- **File Cleanup** shows whether orphan cleanup is off, staged for preview, or automatic. A threshold of **0%** disables the percentage cap, not the other ownership and provider-data safeguards. **Prefer Local Copies** can remove plugin-owned duplicate STRMs independently of orphan cleanup; it does not remove the local media.
+- **Advanced Sync Performance** contains metadata cache reuse, sync parallelism, and complete VOD catalog fetching. Unchanged STRM URLs are not rewritten even when metadata reuse is off.
+- **Advanced Metadata** contains optional folder-name IDs, fallback lookups and overrides. Changing ID naming can create new folders; review what the next sync generates before cleaning old paths. NFO writing remains independent.
+
+EPG settings are on the [Live TV tab](#live-tv-tab).
 
 #### Channel Name Cleaning
 
@@ -235,7 +233,7 @@ Advanced option: disable shared MPEG-TS relay to allow compatible clients to con
 
 #### Adaptive HLS Fallback
 
-Advanced provider-direct mode only, default off. Three confirmed 15-second upstream read stalls on the same actively watched MPEG-TS channel within five minutes can activate an override. A confirmed stall means the read watchdog fired while the upstream producer was still active; normal playback stops, channel changes, backpressure and shutdown cancellation never count. Playback-stop monitoring and its per-device evidence stores have been removed.
+Under **Advanced Playback**, default off and available only for MPEG-TS with shared relay disabled. Three confirmed 15-second upstream read stalls on the same actively watched channel within five minutes can activate an override. A confirmed stall means the read watchdog fired while the upstream producer was still active; normal playback stops, channel changes, backpressure and shutdown cancellation never count.
 
 The override applies on the **next tune**, defaults to 60 minutes, and does not restart current viewers or affect other channels. Because this is an upstream-channel failure it can affect new viewers of that channel; it is not a per-device preference. Provider HLS must actually work: FFmpeg's independent HLS requests/403s are not observed by the MPEG-TS copier. Recommended shared relay mode therefore ignores these overrides entirely rather than risking unshared, unsupported HLS. An explicit HLS format selection is still honored. Restarting clears in-memory overrides.
 
@@ -243,16 +241,18 @@ Optional Linux journal forwarding and lock-aware BOSS recovery integrations are 
 
 #### Category Filtering
 
-Click **Refresh Categories** to fetch the current category list from your provider. Check the categories you want to include in Live TV. Leave all unchecked to include everything.
+Choose **All categories** for the full lineup or **Selected categories** to expose only checked categories to Emby. Use **Refresh Categories** to fetch the current list and **Show excluded only** to find unchecked groups. These are server-wide lineup settings, separate from each viewer’s guide filters. All mode retains your saved picks for later.
 
-Selected categories that temporarily disappear from the provider remain remembered and are automatically checked again when the same category ID returns. A category that is visible and deliberately unchecked remains excluded, so backup groups can stay disabled.
+Existing nonempty selections become Selected mode; an existing empty list stays All mode. Selected categories that temporarily disappear are remembered and automatically checked again when the same category ID returns. Unchecked categories remain excluded, even if none of the selected categories are available. Clearing every selection in Selected mode exposes no channels after the guide refresh, rather than re-enabling the entire lineup.
 
 - **Include Adult Channels** — includes channels your provider has flagged as adult content
 - **Include Group-Title in M3U** — adds the `group-title="Category Name"` tag to M3U entries, useful for external M3U clients
 
-#### Cache Controls
+**Channel & Guide Cache Age** controls how long XC2EMBY can reuse cached data; it does not schedule Emby’s guide refresh or VOD syncs.
 
-- **Refresh Channel & EPG Cache** — invalidates XC2EMBY channel/guide caches and asks Emby to refresh guide data.
+#### Troubleshooting
+
+- **Refresh Channels & Guide** — invalidates XC2EMBY channel/guide caches and asks Emby to refresh guide data.
 - **Clear Codec Cache** — removes all background-probed codec entries. Every channel will be re-probed on next tune. Use this if codec info appears wrong or stale.
 - **Clear Channel Logo Cache on Guide Refresh** — when enabled, guide refresh deletes cached Live TV channel images so Emby can re-fetch current logos.
 
@@ -270,11 +270,9 @@ Two modes control how movies are organized on disk. See [Folder Modes](#folder-m
 
 #### Category Selection
 
-Click **Refresh Categories** to load available VOD categories. Select which categories to sync. An empty selection syncs all categories for Movies and Documentary Movies.
+In Single Folder mode, choose **All categories** or **Selected categories only**. An empty explicit selection skips the sync. Existing settings without a mode retain their old behavior: no saved IDs means all categories, and saved IDs mean selected categories.
 
-Use the search box to filter by name. **Select All** / **Deselect All** buttons are available.
-
-> An orange badge on the category count means no categories are selected — only relevant in Multiple Folders mode where unmapped categories are skipped.
+**Refresh Categories** uses the saved provider connection without saving the form or changing schedules. Selected category IDs and folder assignments survive a temporary omission by the provider. Use search, **Select All**, or **Deselect All** to adjust the list, then save before syncing.
 
 #### Metadata Options
 
@@ -292,7 +290,7 @@ Optional cleaning applied to movie titles before they are used as folder and fil
 #### Sync Controls
 
 - **Sync Now** — runs the movie sync, writes needed files, updates the delta sync timestamp, and runs orphan cleanup if enabled.
-- **Stop Sync** — requests cancellation of the active STRM sync. The current file operation may finish before the sync stops.
+- **Stop This Sync** — cancels only the active sync for the library on this tab. The current file operation may finish before the sync stops. Cancel queued scheduled tasks in Emby's Scheduled Tasks.
 
 ---
 
@@ -300,7 +298,7 @@ Optional cleaning applied to movie titles before they are used as folder and fil
 
 Identical layout to the Movies tab, but stores its own VOD category selection, folder mappings, sync timestamp, and output root. Use this for movie-style documentary categories that should land in a dedicated documentary library.
 
-When **Settings → Split Documentary Libraries by Genre** is enabled, the Documentary sync instead uses the Movies category selection. It queries and caches `get_vod_info` metadata and writes only genres containing `Documentary` here. Movies excludes those titles. If a detail request fails or has no genre, the title remains safely in Movies.
+When **Settings → Split Documentary Libraries by Genre** is enabled, Documentaries and Docu Series show the source categories inherited from Movies and TV Shows, respectively. Each library still uses its own output root and folder mappings. Documentary movie sync queries and caches `get_vod_info` metadata and writes only genres containing `Documentary` here. Movies excludes those titles. If a detail request fails or has no genre, the title remains safely in Movies.
 
 ---
 
@@ -396,20 +394,20 @@ If **Auto-Sync Enabled** is off, scheduled task runs exit without syncing. After
 
 ### Modes
 
-The mode setting controls how the **next sync time** is calculated and displayed on the plugin dashboard. It does not change how Emby fires the underlying task.
+Saving the plugin settings updates XC2EMBY’s Emby scheduled-task triggers. The dashboard’s next-run display is an estimate; use Emby Scheduled Tasks for the actual saved triggers.
 
-**Interval mode** — the next sync is shown as `lastSyncEndTime + intervalHours`.
+**Interval mode** — each task receives the configured interval. The dashboard estimates the next sync as `lastSyncEndTime + intervalHours`.
 
-**Daily mode** — the next sync is shown as the next occurrence of the configured `HH:mm` in server local time.
+**Daily mode** — the configured server-local time is the base for Movies. Documentaries, TV Shows and Docu Series have offsets of 30, 60 and 90 minutes respectively, wrapping at midnight. The Settings preview shows the scheduled times for enabled libraries before saving, not actual start times if a task needs to wait.
 
 ### Settings
 
 | Setting | Default | Description |
 |---|---|---|
 | Auto-Sync Enabled | Off | Master enable — tasks exit immediately if off |
-| Mode | interval | `interval` or `daily` (affects dashboard display of next run) |
+| Mode | interval | `interval` or `daily` |
 | Interval (hours) | 24 | Hours between runs (interval mode only, 1–168) |
-| Daily Time | 03:00 | HH:mm in server local time (daily mode only) |
+| Daily Base Time | 03:00 | HH:mm in server local time before the per-library offsets (daily mode only) |
 
 Auto-sync only runs the sync types that are individually enabled: Movies, Documentaries, TV Shows, and Docu Series. It uses the same parallelism, orphan cleanup, smart-skip, and local-media filter settings as manual syncs.
 
@@ -527,7 +525,7 @@ Foreign=3001,3002,3003
 
 Each line: `FolderName=CategoryId1,CategoryId2,...`
 
-In the UI this is managed with **+ Add Folder** and category checkboxes after **Refresh Categories**. Categories not mapped to any folder are skipped. If no folders/mappings are defined while Multiple Folders is active, the sync aborts with a configuration error rather than silently doing nothing.
+In the UI this is managed with **+ Add Folder** and category checkboxes after **Refresh Categories**. The last assignment wins if the same category is assigned to multiple folders. Categories not mapped to any folder are skipped. If no folders/mappings are defined while Multiple Folders is active, the sync aborts with a configuration error rather than silently doing nothing.
 
 Result:
 ```
@@ -673,6 +671,8 @@ Local-library checks, duplicate-path ownership and deletion thresholds still run
 
 When **Cleanup Orphans** is enabled, the sync deletes `.strm` files that exist on disk but are no longer present in the provider's catalog.
 
+With preview enabled, the Dashboard groups staged files by library. Review the paths and confirm the file count before deletion. If the staged list changes, review it again. **Dismiss Without Deleting** clears the preview and leaves files in place.
+
 ### Safety Threshold
 
 To prevent accidental mass deletion (e.g., if a provider temporarily returns an empty catalog), a safety threshold blocks cleanup when too many files would be deleted:
@@ -776,7 +776,8 @@ Complete list of all configuration fields.
 | `EnableAdaptiveHlsFallback` | bool | `false` | Provider-direct mode only: temporarily use HLS after three confirmed upstream read stalls |
 | `AdaptiveHlsOverrideMinutes` | int | `60` | Per-channel HLS override duration (5–1440 minutes) |
 | `TunerCount` | int | `1` | Number of tuner instances Emby can use |
-| `SelectedLiveCategoryIds` | int[] | `[]` | Live categories to include (empty = all) |
+| `LiveCategoryMode` | string | legacy auto-detect | `all` or `selected`; absent mode infers from saved IDs |
+| `SelectedLiveCategoryIds` | int[] | `[]` | Remembered Live TV category IDs; empty in explicit Selected mode exposes no channels |
 | `IncludeAdultChannels` | bool | `false` | Include adult-flagged channels |
 | `IncludeGroupTitleInM3U` | bool | `true` | Add `group-title` tags to M3U |
 | `ExcludedLiveCategories` | string list | `[]` | Category names excluded from guide tag filtering |
@@ -798,7 +799,8 @@ Complete list of all configuration fields.
 | `SyncMovies` | bool | `false` | Enable movie sync |
 | `StrmLibraryPath` | string | `"/config/xtream"` | Base output path |
 | `MovieRootFolderName` | string | `"Movies"` | Root folder name under `StrmLibraryPath` |
-| `SelectedVodCategoryIds` | int[] | `[]` | VOD categories to sync (empty = all) |
+| `VodCategoryMode` | string | legacy auto-detect | `all` or `selected`; absent mode infers from saved IDs |
+| `SelectedVodCategoryIds` | int[] | `[]` | VOD category IDs; explicit Selected with no IDs skips sync |
 | `MovieFolderMode` | string | `"single"` | `"single"` or `"custom"` (`"multiple"` accepted for legacy configs) |
 | `MovieFolderMappings` | string | `""` | Custom mappings (`FolderName=Cat1,Cat2`) |
 | `EnableTmdbFolderNaming` | bool | `false` | Add `[tmdbid=...]` to movie folders |
@@ -810,6 +812,7 @@ Complete list of all configuration fields.
 |---|---|---|---|
 | `SyncDocumentaries` | bool | `false` | Enable documentary movie sync |
 | `DocumentaryRootFolderName` | string | `"Documentaries"` | Root folder name under `StrmLibraryPath` |
+| `DocumentaryCategoryMode` | string | legacy auto-detect | `all` or `selected`; Movies scope takes precedence during genre routing |
 | `SelectedDocumentaryCategoryIds` | int[] | `[]` | VOD categories to sync as documentaries |
 | `DocumentaryFolderMode` | string | `"single"` | `"single"` or `"custom"` (`"multiple"` accepted for legacy configs) |
 | `DocumentaryFolderMappings` | string | `""` | Custom mappings |

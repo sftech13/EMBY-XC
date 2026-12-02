@@ -510,7 +510,8 @@ namespace Emby.Xtream.Plugin.Service
         private readonly SyncRunQueue _seriesSyncQueue = new SyncRunQueue();
         private readonly SyncRunQueue _retrySyncQueue = new SyncRunQueue();
         private readonly object _activeSyncLock = new object();
-        private CancellationTokenSource _activeSyncCancellation;
+        private readonly Dictionary<string, CancellationTokenSource> _activeSyncCancellations =
+            new Dictionary<string, CancellationTokenSource>(StringComparer.OrdinalIgnoreCase);
         private readonly object _libraryScanLock = new object();
         private Timer _libraryScanTimer;
         private bool _libraryScanPending;
@@ -1642,35 +1643,41 @@ namespace Emby.Xtream.Plugin.Service
             _docuSeriesProgress.IsRunning ||
             _retryProgress.IsRunning;
 
-        public bool StopActiveSync()
+        public bool StopActiveSync(string library = null)
         {
             lock (_activeSyncLock)
             {
-                if (_activeSyncCancellation == null || _activeSyncCancellation.IsCancellationRequested)
+                // Older callers omit the library. Never guess when two jobs overlap.
+                if (string.IsNullOrWhiteSpace(library))
+                {
+                    if (_activeSyncCancellations.Count != 1) return false;
+                    library = _activeSyncCancellations.Keys.First();
+                }
+                if (!_activeSyncCancellations.TryGetValue(library, out var active) || active.IsCancellationRequested)
                     return false;
 
-                _activeSyncCancellation.Cancel();
+                active.Cancel();
                 return true;
             }
         }
 
-        private CancellationTokenSource BeginSyncCancellation(CancellationToken cancellationToken)
+        internal CancellationTokenSource BeginSyncCancellation(string library, CancellationToken cancellationToken)
         {
             var syncCancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             lock (_activeSyncLock)
             {
-                _activeSyncCancellation = syncCancellation;
+                _activeSyncCancellations[library] = syncCancellation;
             }
 
             return syncCancellation;
         }
 
-        private void EndSyncCancellation(CancellationTokenSource syncCancellation)
+        internal void EndSyncCancellation(string library, CancellationTokenSource syncCancellation)
         {
             lock (_activeSyncLock)
             {
-                if (ReferenceEquals(_activeSyncCancellation, syncCancellation))
-                    _activeSyncCancellation = null;
+                if (_activeSyncCancellations.TryGetValue(library, out var active) && ReferenceEquals(active, syncCancellation))
+                    _activeSyncCancellations.Remove(library);
             }
 
             syncCancellation.Dispose();
@@ -1797,20 +1804,18 @@ namespace Emby.Xtream.Plugin.Service
         private async Task SyncMoviesCoreAsync(PluginConfiguration config, CancellationToken cancellationToken, Action saveConfig, IProgress<double> taskProgress, bool isDocumentaries, HashSet<long> retryIds = null, HashSet<long> retrySeen = null)
         {
             ApplyUserAgentToSharedClient();
-            CheckAndUpgradeNamingVersion(config, saveConfig);
             var mp = new SyncProgress { IsRunning = true, Phase = "Starting movie sync" };
             if (isDocumentaries) _documentariesProgress = mp; else _movieProgress = mp;
             lock (_failedItemsLock) { _failedItems.RemoveAll(i => FailedContentType(i) == (isDocumentaries ? "Documentaries" : "Movies")); }
             var movieSyncStart = DateTime.UtcNow;
             var movieSyncSuccess = true;
             var addedMovieTitles = new List<string>();
-            var syncCancellation = BeginSyncCancellation(cancellationToken);
+            var library = isDocumentaries ? "Documentaries" : "Movies";
+            var syncCancellation = BeginSyncCancellation(library, cancellationToken);
             cancellationToken = syncCancellation.Token;
 
             try
             {
-                EnsureStrmLibraryPath(config.StrmLibraryPath);
-
                 var folderMappings = FolderMappingParser.Parse(config.MovieFolderMappings);
                 if (string.Equals(config.MovieFolderMode, "custom", StringComparison.OrdinalIgnoreCase) &&
                     folderMappings.Count == 0)
@@ -1825,6 +1830,17 @@ namespace Emby.Xtream.Plugin.Service
                     return;
                 }
 
+                if (!TryResolveVodCategoryScope(config, out var sourceCategoryIds))
+                {
+                    movieSyncSuccess = false;
+                    mp.AbortReason = "VOD sync skipped: select at least one source category or explicitly choose All categories.";
+                    mp.Phase = "Configuration needed";
+                    _logger.Warn("{0}", mp.AbortReason);
+                    return;
+                }
+
+                EnsureStrmLibraryPath(config.StrmLibraryPath);
+                CheckAndUpgradeNamingVersion(config, saveConfig);
                 var categoryNames = new Dictionary<int, string>();
 
                 // Fetch category names if needed for folder organization
@@ -1839,7 +1855,7 @@ namespace Emby.Xtream.Plugin.Service
                 }
 
                 mp.Phase = "Fetching VOD streams";
-                var allStreams = await FetchVodStreamsAsync(config.SelectedVodCategoryIds, config, cancellationToken).ConfigureAwait(false);
+                var allStreams = await FetchVodStreamsAsync(sourceCategoryIds, config, cancellationToken).ConfigureAwait(false);
 
                 var movieTmdbCache = DeserializeMovieTmdbCache(config.MovieTmdbCacheJson);
                 var vodGenreCache = DeserializeVodGenreCache(config.VodGenreCacheJson);
@@ -2502,7 +2518,7 @@ namespace Emby.Xtream.Plugin.Service
                     MoviesDeleted = mp.Deleted,
                     AddedMovieTitles = addedMovieTitles,
                 });
-                EndSyncCancellation(syncCancellation);
+                EndSyncCancellation(library, syncCancellation);
             }
         }
 
@@ -2539,7 +2555,8 @@ namespace Emby.Xtream.Plugin.Service
             var seriesSyncStart = DateTime.UtcNow;
             var seriesSyncSuccess = true;
             var addedSeriesTitles = new List<string>();
-            var syncCancellation = BeginSyncCancellation(cancellationToken);
+            var library = isDocuSeries ? "DocuSeries" : "Series";
+            var syncCancellation = BeginSyncCancellation(library, cancellationToken);
             cancellationToken = syncCancellation.Token;
 
             try
@@ -3611,7 +3628,7 @@ namespace Emby.Xtream.Plugin.Service
                     EpisodeSuperseded = ep.Superseded,
                     AddedSeriesTitles = addedSeriesTitles,
                 });
-                EndSyncCancellation(syncCancellation);
+                EndSyncCancellation(library, syncCancellation);
             }
         }
 
@@ -3911,6 +3928,19 @@ namespace Emby.Xtream.Plugin.Service
             // Collapse multiple spaces
             result = Regex.Replace(result, @"\s{2,}", " ");
             return result;
+        }
+
+        internal static bool TryResolveVodCategoryScope(PluginConfiguration config, out int[] ids)
+        {
+            if (string.Equals(config.VodCategoryMode, "all", StringComparison.OrdinalIgnoreCase))
+            {
+                ids = Array.Empty<int>();
+                return true;
+            }
+
+            ids = config.SelectedVodCategoryIds ?? Array.Empty<int>();
+            // Empty legacy selections meant all VOD. An explicit empty selection must not broaden the sync.
+            return ids.Length > 0 || !string.Equals(config.VodCategoryMode, "selected", StringComparison.OrdinalIgnoreCase);
         }
 
         private static string BuildContentFolderPath(
@@ -5896,11 +5926,14 @@ namespace Emby.Xtream.Plugin.Service
             catch { return new List<string>(); }
         }
 
-        public int CommitPendingOrphans()
+        public int CommitPendingOrphans(string reviewToken = null)
         {
             var config = Plugin.InstanceOrNull?.Configuration;
             if (config == null) return 0;
             var paths = GetPendingOrphans();
+            if (!string.IsNullOrEmpty(reviewToken) &&
+                (IsAnySyncRunning || !string.Equals(reviewToken, OrphanReview.Token(config, paths), StringComparison.Ordinal)))
+                return -1;
             var root = (config.StrmLibraryPath ?? string.Empty)
                 .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
             var removed = 0;

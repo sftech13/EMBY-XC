@@ -319,6 +319,16 @@
                         font-weight: 700;
                         opacity: 0.75;
                     }
+                    .settingsDisclosure {
+                        margin-top: 0.9em;
+                    }
+                    .settingsDisclosure > summary {
+                        cursor: pointer;
+                        font-weight: 600;
+                    }
+                    .settingsDisclosure[open] > summary {
+                        margin-bottom: 0.7em;
+                    }
                     .settingsActionRow {
                         display: flex;
                         align-items: center;
@@ -405,8 +415,13 @@
                         margin-bottom: 0;
                     }
                     .tabLiveTv .verticalSection:nth-of-type(1),
-                    .tabLiveTv .verticalSection:nth-of-type(4) {
+                    .tabLiveTv .liveCategorySection,
+                    .tabLiveTv .liveTroubleshootingSection {
                         grid-column: 1 / -1;
+                    }
+                    .tabLiveTv summary {
+                        cursor: pointer;
+                        font-weight: 600;
                     }
                     @media (max-width: 980px) {
                         .tabGeneric {
@@ -576,6 +591,20 @@
                         </div>
                     </div>
 
+                    <!-- Sync History -->
+                    <div class="dashboard-card">
+                        <div style="display:flex; align-items:center; justify-content:space-between; gap:0.8em; flex-wrap:wrap;">
+                            <h3 style="margin-bottom:0;">Sync History</h3>
+                            <button class="btnClearSyncHistory raised button-secondary" is="emby-button" type="button" style="display:none;">
+                                <span>Clear History</span>
+                            </button>
+                        </div>
+                        <div class="dashboardHistoryContent">
+                            <div style="opacity:0.5;">No sync history yet</div>
+                        </div>
+                        <div class="clearSyncHistoryResult" style="margin-top:0.5em;"></div>
+                    </div>
+
                     <!-- Quick Actions -->
                     <div class="dashboard-card" style="margin-bottom:1.2em;">
                         <h3>Quick Actions</h3>
@@ -617,14 +646,14 @@
                     <!-- Pending Orphans (hidden when empty) -->
                     <div class="dashboardPendingOrphansCard dashboard-card" style="display:none; border-color:rgba(230,150,0,0.4);">
                         <h3 style="color:#e6a020;">Pending Orphan Deletions</h3>
-                        <div class="fieldDescription" style="margin-bottom:0.6em;">These STRM files were detected as orphaned during the last sync and are waiting for your review.</div>
+                        <div class="fieldDescription" style="margin-bottom:0.6em;">Review staged XC2EMBY STRM files by library. Existing cleanup protections still apply.</div>
                         <div class="dashboardPendingOrphansContent"></div>
                         <div style="display:flex; gap:0.5em; flex-wrap:wrap; margin-top:0.8em;">
-                            <button class="btnCommitOrphans raised block" is="emby-button" type="button" style="background:#c0392b;">
-                                <span>Delete Orphans</span>
+                            <button class="btnCommitOrphans raised block" is="emby-button" type="button" disabled style="background:#c0392b;">
+                                <span>Review &amp; Confirm Deletion</span>
                             </button>
                             <button class="btnDismissOrphans raised button-secondary" is="emby-button" type="button">
-                                <span>Dismiss</span>
+                                <span>Dismiss Without Deleting</span>
                             </button>
                         </div>
                         <div class="pendingOrphansResult" style="margin-top:0.5em;"></div>
@@ -643,20 +672,6 @@
                             </button>
                         </div>
                         <div class="retryFailedResult" style="margin-top:0.5em;"></div>
-                    </div>
-
-                    <!-- Sync History -->
-                    <div class="dashboard-card">
-                        <div style="display:flex; align-items:center; justify-content:space-between; gap:0.8em; flex-wrap:wrap;">
-                            <h3 style="margin-bottom:0;">Sync History</h3>
-                            <button class="btnClearSyncHistory raised button-secondary" is="emby-button" type="button" style="display:none;">
-                                <span>Clear History</span>
-                            </button>
-                        </div>
-                        <div class="dashboardHistoryContent">
-                            <div style="opacity:0.5;">No sync history yet</div>
-                        </div>
-                        <div class="clearSyncHistoryResult" style="margin-top:0.5em;"></div>
                     </div>
                 </div>
 
@@ -682,20 +697,24 @@
                             <input class="txtPassword" type="password" is="emby-input" label="Password" />
                         </div>
                         <button class="btnTogglePassword button-secondary" type="button" is="emby-button"
-                                style="flex-shrink:0; margin-bottom:4px; min-width:4.5em;" title="Show/hide password">Show</button>
-                    </div>
-                    <div class="inputContainer">
-                        <input class="txtHttpUserAgent" type="text" is="emby-input" label="User-Agent (optional)" />
-                        <div class="fieldDescription">
-                            Leave blank for most providers. Set to <code>VLC/3.0.21 LibVLC/3.0.21</code> (or your provider's required value) if categories and channels fail to load with a 401 error even though your credentials are correct.
-                        </div>
+                                style="flex-shrink:0; margin-bottom:4px; min-width:4.5em;" aria-pressed="false">Show password</button>
                     </div>
                     <div class="settingsActionRow">
                         <button class="btnTestConnection raised button-secondary" is="emby-button" type="button">
                             <span>Test Connection</span>
                         </button>
                     </div>
-                    <div class="connectionTestResult" style="margin-top:0.5em;"></div>
+                    <div class="fieldDescription">Tests provider account access, not Live TV playback.</div>
+                    <div class="connectionTestResult" style="margin-top:0.5em;" role="status"></div>
+                    <details class="settingsDisclosure">
+                        <summary>Connection Troubleshooting</summary>
+                        <div class="inputContainer">
+                            <input class="txtHttpUserAgent" type="text" is="emby-input" label="User-Agent (optional)" />
+                            <div class="fieldDescription">
+                                Leave blank unless your provider requires a specific value, such as <code>VLC/3.0.21 LibVLC/3.0.21</code>. Test Connection uses what you enter here, even before saving.
+                            </div>
+                        </div>
+                    </details>
                 </div>
 
                 <hr style="border:none; border-top:1px solid rgba(128,128,128,0.2); margin:0.25em 0 1.25em;" />
@@ -710,7 +729,7 @@
                         <div class="settingsPathItem">
                             <div>
                                 <div class="settingsPathLabel">STRM Root</div>
-                                <div class="settingsPathHint">Base folder for generated STRM files.</div>
+                                <div class="settingsPathHint">Base folder for generated STRM files. The write check applies to this root only.</div>
                             </div>
                             <div class="settingsPathRow">
                                 <div class="inputContainer">
@@ -787,85 +806,17 @@
                             </div>
                         </div>
                     </div>
-                    <div class="strmPathValidationResult" style="margin-top:0.25em; margin-bottom:0.75em; font-size:0.9em;"></div>
-                    <div class="settingsSubheading">Sync Behavior</div>
+                    <div class="strmPathValidationResult" role="status" style="margin-top:0.25em; margin-bottom:0.75em; font-size:0.9em;"></div>
+                    <div class="settingsSubheading">Library Behavior &amp; Metadata</div>
                     <div class="settingsOptionList">
                         <div class="settingsOptionItem">
                             <div>
                                 <div class="settingsOptionTitle">Split Documentary Libraries by Genre</div>
-                                <div class="settingsOptionDescription">Use the Movies source categories for Movies and Documentaries, and the TV Shows source categories for TV Shows and Docu Series. Documentary movies go to Documentaries; Documentary and Reality series go to Docu Series. Titles with unavailable genre metadata stay in the main Movies or TV Shows library.</div>
+                                <div class="settingsOptionDescription">Use the Movies and TV Shows source categories for each pair of libraries. Route Documentary movies to Documentaries and Documentary or Reality series to Docu Series. Items with no known genre stay in the main library.</div>
                             </div>
                             <div class="checkboxContainer checkboxContainer-withDescription">
                                 <label>
                                     <input class="chkEnableGenreBasedLibraryRouting" type="checkbox" is="emby-checkbox" />
-                                    <span>Enabled</span>
-                                </label>
-                            </div>
-                        </div>
-                        <div class="settingsOptionItem">
-                            <div>
-                                <div class="settingsOptionTitle">Prefer Complete VOD Catalog</div>
-                                <div class="settingsOptionDescription">Fetch one complete movie catalog and apply your selected categories locally. Can avoid slow category requests on servers such as IPTVBoss. Applies to Movies and Documentaries. Providers without usable category membership fall back to category requests. Downloads may be larger; existing cleanup safeguards still apply.</div>
-                            </div>
-                            <div class="checkboxContainer checkboxContainer-withDescription">
-                                <label>
-                                    <input class="chkPreferCompleteVodCatalog" type="checkbox" is="emby-checkbox" />
-                                    <span>Enabled</span>
-                                </label>
-                            </div>
-                        </div>
-                        <div class="settingsOptionItem">
-                            <div>
-                                <div class="settingsOptionTitle">Smart Skip Existing</div>
-                                <div class="settingsOptionDescription">Compatibility setting. XC2EMBY always compares normalized URLs and never rewrites an unchanged STRM file.</div>
-                            </div>
-                            <div class="checkboxContainer checkboxContainer-withDescription">
-                                <label>
-                                    <input class="chkSmartSkipExisting" type="checkbox" is="emby-checkbox" />
-                                    <span>Enabled</span>
-                                </label>
-                            </div>
-                        </div>
-                        <div class="settingsOptionItem">
-                            <div>
-                                <div class="settingsOptionTitle">Sync Parallelism</div>
-                                <div class="settingsOptionDescription">Maximum concurrent operations during sync. Higher is faster but increases provider load. Rate-limited VOD genre requests are also automatically paced.</div>
-                            </div>
-                            <div class="inputContainer">
-                                <input class="txtSyncParallelism" type="number" is="emby-input"
-                                       label=" " min="1" max="10" step="1" />
-                            </div>
-                        </div>
-                        <div class="settingsOptionItem">
-                            <div>
-                                <div class="settingsOptionTitle">Cleanup Orphaned Files</div>
-                                <div class="settingsOptionDescription">Remove STRM files that are no longer present in the source after sync.</div>
-                            </div>
-                            <div class="checkboxContainer checkboxContainer-withDescription">
-                                <label>
-                                    <input class="chkCleanupOrphans" type="checkbox" is="emby-checkbox" />
-                                    <span>Enabled</span>
-                                </label>
-                            </div>
-                        </div>
-                        <div class="settingsOptionItem orphanThresholdContainer" style="display:none;">
-                            <div>
-                                <div class="settingsOptionTitle">Cleanup Safety Threshold</div>
-                                <div class="settingsOptionDescription">Skip cleanup if more than this percentage would be deleted.</div>
-                            </div>
-                            <div class="inputContainer">
-                                <input class="txtOrphanSafetyThreshold" type="number" is="emby-input"
-                                       label=" " min="0" max="100" step="1" />
-                            </div>
-                        </div>
-                        <div class="settingsOptionItem orphanThresholdContainer" style="display:none;">
-                            <div>
-                                <div class="settingsOptionTitle">Preview Orphans Before Deleting</div>
-                                <div class="settingsOptionDescription">Stage orphaned files for review on the Dashboard instead of deleting them automatically.</div>
-                            </div>
-                            <div class="checkboxContainer">
-                                <label>
-                                    <input class="chkEnableOrphanPreview" type="checkbox" is="emby-checkbox" />
                                     <span>Enabled</span>
                                 </label>
                             </div>
@@ -882,10 +833,49 @@
                                 </label>
                             </div>
                         </div>
+                    </div>
+
+                    <div class="settingsSubheading">File Cleanup</div>
+                    <div class="settingsOptionList">
                         <div class="settingsOptionItem">
                             <div>
-                                <div class="settingsOptionTitle">Skip Local Media</div>
-                                <div class="settingsOptionDescription">Skip movies and series already in your Emby library.</div>
+                                <div class="settingsOptionTitle">Cleanup Orphaned Files</div>
+                                <div class="settingsOptionDescription">Review or remove eligible XC2EMBY-generated STRMs that are no longer in the source. Ownership and provider-data safeguards still apply.</div>
+                            </div>
+                            <div class="checkboxContainer checkboxContainer-withDescription">
+                                <label>
+                                    <input class="chkCleanupOrphans" type="checkbox" is="emby-checkbox" />
+                                    <span>Enabled</span>
+                                </label>
+                            </div>
+                        </div>
+                        <div class="settingsOptionItem orphanThresholdContainer" style="display:none;">
+                            <div>
+                                <div class="settingsOptionTitle">Preview Orphans Before Deleting</div>
+                                <div class="settingsOptionDescription">Stage orphaned files for review on the Dashboard instead of deleting them automatically.</div>
+                            </div>
+                            <div class="checkboxContainer">
+                                <label>
+                                    <input class="chkEnableOrphanPreview" type="checkbox" is="emby-checkbox" />
+                                    <span>Enabled</span>
+                                </label>
+                            </div>
+                        </div>
+                        <div class="settingsOptionItem orphanThresholdContainer" style="display:none;">
+                            <div>
+                                <div class="settingsOptionTitle">Cleanup Safety Threshold</div>
+                                <div class="settingsOptionDescription">Block cleanup above this percentage of existing STRMs where the cap applies. 0 disables the percentage cap, not the other safeguards.</div>
+                            </div>
+                            <div class="inputContainer">
+                                <input class="txtOrphanSafetyThreshold" type="number" is="emby-input"
+                                       label="Percent" min="0" max="100" step="any" />
+                            </div>
+                        </div>
+                        <div class="orphanCleanupSummary fieldDescription" role="status" style="margin:0.5em 0;"></div>
+                        <div class="settingsOptionItem">
+                            <div>
+                                <div class="settingsOptionTitle">Prefer Local Copies</div>
+                                <div class="settingsOptionDescription">Skip matched local movies and episodes. If a matching local copy appears, XC2EMBY can remove its own generated STRM independently of orphan cleanup and preview. It does not remove the local media.</div>
                             </div>
                             <div class="checkboxContainer checkboxContainer-withDescription">
                                 <label>
@@ -895,6 +885,46 @@
                             </div>
                         </div>
                     </div>
+
+                    <details class="settingsDisclosure">
+                        <summary>Advanced Sync Performance</summary>
+                        <div class="settingsOptionList">
+                            <div class="settingsOptionItem">
+                                <div>
+                                    <div class="settingsOptionTitle">Reuse Cached Metadata &amp; Skip Unchanged Series</div>
+                                    <div class="settingsOptionDescription">Reuse fresh provider metadata and skip unchanged series when safe. Turning this off can increase provider requests. Unchanged STRM URLs are not rewritten either way.</div>
+                                </div>
+                                <div class="checkboxContainer checkboxContainer-withDescription">
+                                    <label>
+                                        <input class="chkSmartSkipExisting" type="checkbox" is="emby-checkbox" />
+                                        <span>Enabled</span>
+                                    </label>
+                                </div>
+                            </div>
+                            <div class="settingsOptionItem">
+                                <div>
+                                    <div class="settingsOptionTitle">Sync Parallelism</div>
+                                    <div class="settingsOptionDescription">Maximum concurrent operations per sync. Higher values can increase provider load and rate limiting; some requests also have separate pacing limits.</div>
+                                </div>
+                                <div class="inputContainer">
+                                    <input class="txtSyncParallelism" type="number" is="emby-input"
+                                           label=" " min="1" max="10" step="1" />
+                                </div>
+                            </div>
+                            <div class="settingsOptionItem">
+                                <div>
+                                    <div class="settingsOptionTitle">Prefer Complete VOD Catalog</div>
+                                    <div class="settingsOptionDescription">Fetch one complete movie catalog and apply your selected categories locally. Can avoid slow category requests on servers such as IPTVBoss. Applies to Movies and Documentaries. Providers without usable category membership fall back to category requests. Downloads may be larger; existing cleanup safeguards still apply.</div>
+                                </div>
+                                <div class="checkboxContainer checkboxContainer-withDescription">
+                                    <label>
+                                        <input class="chkPreferCompleteVodCatalog" type="checkbox" is="emby-checkbox" />
+                                        <span>Enabled</span>
+                                    </label>
+                                </div>
+                            </div>
+                        </div>
+                    </details>
 
                     <!-- Auto-Sync Schedule -->
                     <div class="settingsSubheading">Auto-Sync Schedule</div>
@@ -921,7 +951,8 @@
                         </div>
                         <div class="autoSyncDailyContainer inputContainer" style="display:none;">
                             <input class="txtAutoSyncDailyTime" type="time" is="emby-input"
-                                   label="Daily Sync Time (server local time)" />
+                                   label="Daily Base Time (server local time)" />
+                            <div class="autoSyncSchedulePreview fieldDescription" role="status"></div>
                         </div>
                     </div>
                 </div>
@@ -957,44 +988,42 @@
                 <hr style="border:none; border-top:1px solid rgba(128,128,128,0.2); margin:0.25em 0 1.25em;" />
 
                 <div class="verticalSection">
-                    <h2 class="sectionTitle">TMDB / TVDb Matching</h2>
-                    <div class="fieldDescription" style="margin-bottom:1em;">
-                        Append metadata IDs to folder names for automatic matching in Emby.
-                        Enabling will re-create folders on next sync.
-                    </div>
-                    <div class="checkboxContainer checkboxContainer-withDescription">
-                        <label>
-                            <input class="chkEnableTmdbFolderNaming" type="checkbox" is="emby-checkbox" onchange="var s=this.closest('.verticalSection').querySelector('.tmdbSettings');if(s){var inp=s.querySelectorAll('input,textarea');for(var i=0;i<inp.length;i++)inp[i].disabled=!this.checked;s.style.opacity=this.checked?'1':'0.5';}" />
-                            <span>Enable Metadata ID in Folder Names</span>
-                        </label>
-                        <div class="fieldDescription checkboxFieldDescription">
-                            Appends [tmdbid=X] or [tvdbid=X] to movie and series folder names
-                            using IDs from your provider.
-                        </div>
-                    </div>
-                    <div class="seriesIdSettings" style="display:none;"></div>
-                    <div class="tmdbSettings">
+                    <h2 class="sectionTitle">Advanced Metadata</h2>
+                    <details class="settingsDisclosure">
+                        <summary>Folder Naming &amp; Metadata Matching</summary>
                         <div class="checkboxContainer checkboxContainer-withDescription">
                             <label>
-                                <input class="chkEnableTmdbFallbackLookup chkEnableSeriesMetadataLookup" type="checkbox" is="emby-checkbox" />
-                                <span>Enable Fallback Lookup</span>
+                                <input class="chkEnableTmdbFolderNaming" type="checkbox" is="emby-checkbox" />
+                                <span>Include Metadata IDs in Folder Names</span>
                             </label>
                             <div class="fieldDescription checkboxFieldDescription">
-                                For content without a provider ID, search via Emby's metadata providers.
-                                Rate-limited to 2 concurrent lookups.
+                                Adds [tmdbid=X] or [tvdbid=X] to improve Emby matching. Changing this option can create new folders on the next sync; old paths may become eligible for orphan cleanup. Preview changes before deleting old paths.
                             </div>
                         </div>
-                        <div class="inputContainer">
-                            <textarea class="txtTvdbFolderIdOverrides" is="emby-input"
-                                      label="Manual ID Overrides (one per line)"
-                                      rows="4" style="resize:vertical;"
-                                      placeholder="Crime Drama (2022)=12345&#10;Sci-Fi Series (2019)=67890"></textarea>
-                            <div class="fieldDescription">
-                                Override IDs for specific series. Format: FolderName=TvdbID, one per line.
-                                Overrides take highest priority.
+                        <div class="seriesIdSettings" style="display:none;"></div>
+                        <div class="tmdbSettings">
+                            <div class="checkboxContainer checkboxContainer-withDescription">
+                                <label>
+                                    <input class="chkEnableTmdbFallbackLookup chkEnableSeriesMetadataLookup" type="checkbox" is="emby-checkbox" />
+                                    <span>Enable Fallback Lookup</span>
+                                </label>
+                                <div class="fieldDescription checkboxFieldDescription">
+                                    For content without a provider ID, search via Emby's metadata providers.
+                                    Rate-limited to 2 concurrent lookups.
+                                </div>
+                            </div>
+                            <div class="inputContainer">
+                                <textarea class="txtTvdbFolderIdOverrides" is="emby-input"
+                                          label="Manual ID Overrides (one per line)"
+                                          rows="4" style="resize:vertical;"
+                                          placeholder="Crime Drama (2022)=12345&#10;Sci-Fi Series (2019)=67890"></textarea>
+                                <div class="fieldDescription">
+                                    Override IDs for specific series. Format: FolderName=TvdbID, one per line.
+                                    Overrides take highest priority.
+                                </div>
                             </div>
                         </div>
-                    </div>
+                    </details>
                 </div>
 
                 </div><!-- end tabGeneric -->
@@ -1016,32 +1045,16 @@
 
                 <div class="vodMovieSettings">
                 <div class="verticalSection">
-                        <select class="selMovieFolderMode" style="display:none;">
-                            <option value="single">Single Folder</option>
-                            <option value="custom">Multiple Folders</option>
-                        </select>
-                        <div class="folder-mode-cards movieFolderModeCards">
-                            <div class="folder-mode-card" data-mode="single">
-                                <div class="folder-mode-card-title">Single Folder <span class="folder-mode-card-check">&#10003;</span></div>
-                                <pre>Movies/
-&#9500;&#9472; Film A (2021).strm
-&#9492;&#9472; Film B (2019).strm</pre>
-                            </div>
-                            <div class="folder-mode-card" data-mode="custom">
-                                <div class="folder-mode-card-title">Multiple Folders <span class="folder-mode-card-check">&#10003;</span></div>
-                                <pre>Movies/
-&#9500;&#9472; English/
-&#9474;  &#9492;&#9472; Film A.strm
-&#9492;&#9472; 4K/
-   &#9492;&#9472; Film B.strm</pre>
-                            </div>
-                        </div>
-
-                        <!-- Single folder mode: flat category selection -->
+                        <h2 class="sectionTitle">Source Categories</h2>
+                        <div class="librarySourceSummary fieldDescription" style="margin-bottom:0.65em;"></div>
                         <div class="movieSingleContainer">
-                            <div class="fieldDescription" style="margin-bottom:0.5em;">
-                                Select which VOD categories to sync. Leave all unchecked to include all movies.
+                            <div class="selectContainer">
+                                <select class="selMovieSourceMode" is="emby-select" label="Category scope">
+                                    <option value="all">All categories</option>
+                                    <option value="selected">Selected categories only</option>
+                                </select>
                             </div>
+                            <div class="libraryFlatCategories">
                             <div style="margin-bottom:0.5em;">
                                 <button class="btnLoadVodCategories raised button-secondary" is="emby-button" type="button">
                                     <span>Refresh Categories</span>
@@ -1062,12 +1075,37 @@
                                 <div class="vodCategoriesLoading" style="display:none; opacity:0.5;">Loading categories...</div>
                                 <div class="vodCategoriesList"></div>
                             </div>
+                            </div>
                         </div>
+
+                        <h2 class="sectionTitle">Output Folders</h2>
+                        <div class="fieldDescription" style="margin-bottom:0.65em;">Library destination: <code class="libraryOutputRoot"></code> · set in Settings → Library Paths.</div>
+                        <select class="selMovieFolderMode" style="display:none;">
+                            <option value="single">Single Folder</option>
+                            <option value="custom">Multiple Folders</option>
+                        </select>
+                        <div class="folder-mode-cards movieFolderModeCards">
+                            <div class="folder-mode-card" data-mode="single">
+                                <div class="folder-mode-card-title">Single Folder <span class="folder-mode-card-check">&#10003;</span></div>
+                                <pre>Movies/
+&#9500;&#9472; Film A (2021).strm
+&#9492;&#9472; Film B (2019).strm</pre>
+                            </div>
+                            <div class="folder-mode-card" data-mode="custom">
+                                <div class="folder-mode-card-title">Multiple Folders <span class="folder-mode-card-check">&#10003;</span></div>
+                                <pre>Movies/
+&#9500;&#9472; English/
+&#9474;  &#9492;&#9472; Film A.strm
+&#9492;&#9472; 4K/
+   &#9492;&#9472; Film B.strm</pre>
+                            </div>
+                        </div>
+                        <div class="libraryMappingWarning fieldDescription" role="status"></div>
 
                         <!-- Multiple folders mode: header + refresh -->
                         <div class="movieFoldersContainer" style="display:none;">
                             <div class="fieldDescription" style="margin-bottom:0.5em;">
-                                Create folders and assign categories to each. Categories can be in multiple folders.
+                                Assign categories to named subfolders. If you assign a category to more than one folder, the last assignment wins.
                             </div>
                             <div style="margin-bottom:0;">
                                 <button class="btnLoadVodCategoriesMulti raised button-secondary" is="emby-button" type="button" style="border:1px solid rgba(128,128,128,0.25);">
@@ -1076,35 +1114,38 @@
                                 <span class="vodCategoriesMultiStatus" style="margin-left:0.5em; color:var(--xt-accent);"></span>
                             </div>
                         </div>
-                </div><!-- end settings card -->
+                </div><!-- end output folders card -->
                 <div class="movieMultiFolderEmptyHint fieldDescription" style="display:none; margin:0 0 0.6em; padding:0.65em 0.85em; border:1px dashed rgba(128,128,128,0.35); border-radius:6px; line-height:1.45;">
                     In Multiple Folders mode the flat category list is replaced by <strong>per-folder</strong> assignments.
                     Click <strong>+ Add Folder</strong> below, use <strong>Refresh Categories</strong>, tick which VOD categories belong in that folder, then <strong>save</strong> plugin settings before syncing.
-                    With no folders or no categories assigned, sync cannot place any movies (everything would be skipped).
                 </div>
                 <div class="movieFoldersList"></div>
                 <button class="btnAddMovieFolder raised button-secondary" is="emby-button" type="button" style="margin-top:0.5em; margin-bottom:1em; display:none;">
                     <span>+ Add Folder</span>
                 </button>
 
-                        <div style="margin-top:1em; display:flex; gap:0.5em; flex-wrap:wrap;">
+                        <h2 class="sectionTitle">Sync</h2>
+                        <div class="fieldDescription">Sync uses saved plugin settings. Save category or folder changes before starting it.</div>
+                        <div style="margin-top:0.6em; display:flex; gap:0.5em; flex-wrap:wrap;">
                             <button class="btnSyncMovies raised button-submit" is="emby-button" type="button">
                                 <span>Sync Movies Now</span>
                             </button>
                             <button class="btnStopMovies raised button-secondary" is="emby-button" type="button">
-                                <span>Stop Sync</span>
+                                <span>Stop This Sync</span>
                             </button>
                         </div>
                         <div class="syncMoviesResult" style="margin-top:0.5em;"></div>
 
+                        <h2 class="sectionTitle">Maintenance</h2>
                         <div class="danger-zone">
                             <div class="danger-zone-header">
                                 <span>Danger Zone</span>
                                 <span class="danger-zone-arrow">&#9654;</span>
                             </div>
                             <div class="danger-zone-content">
+                                <div class="fieldDescription">Review XC2EMBY-generated files and choose which items to remove.</div>
                                 <button class="btnSelectiveDeleteMovies raised block" is="emby-button" type="button">
-                                    <span>Browse &amp; Delete Movies</span>
+                                    <span>Review Generated STRM Files</span>
                                 </button>
                                 <div class="selectiveDeleteMoviesPanel" style="display:none;"></div>
                             </div>
@@ -1133,32 +1174,10 @@
 
                 <div class="seriesSettings">
                 <div class="verticalSection">
-                        <select class="selSeriesFolderMode" style="display:none;">
-                            <option value="single">Single Folder</option>
-                            <option value="custom">Multiple Folders</option>
-                        </select>
-                        <div class="folder-mode-cards seriesFolderModeCards">
-                            <div class="folder-mode-card" data-mode="single">
-                                <div class="folder-mode-card-title">Single Folder <span class="folder-mode-card-check">&#10003;</span></div>
-                                <pre>TV Shows/
-&#9500;&#9472; Crime Drama (2022)/
-&#9492;&#9472; Sci-Fi Series (2019)/</pre>
-                            </div>
-                            <div class="folder-mode-card" data-mode="custom">
-                                <div class="folder-mode-card-title">Multiple Folders <span class="folder-mode-card-check">&#10003;</span></div>
-                                <pre>TV Shows/
-&#9500;&#9472; Spanish/
-&#9474;  &#9492;&#9472; Drama Series/
-&#9492;&#9472; HD/
-   &#9492;&#9472; Sci-Fi Show/</pre>
-                            </div>
-                        </div>
-
-                        <!-- Single folder mode: flat category selection -->
+                        <h2 class="sectionTitle">Source Categories</h2>
+                        <div class="librarySourceSummary fieldDescription" style="margin-bottom:0.65em;"></div>
                         <div class="seriesSingleContainer">
-                            <div class="fieldDescription" style="margin-bottom:0.5em;">
-                                Select at least one series category. With all categories unchecked, sync is safely skipped.
-                            </div>
+                            <div class="libraryFlatCategories">
                             <div style="margin-bottom:0.5em;">
                                 <button class="btnLoadSeriesCategories raised button-secondary" is="emby-button" type="button">
                                     <span>Refresh Categories</span>
@@ -1179,12 +1198,37 @@
                                 <div class="seriesCategoriesLoading" style="display:none; opacity:0.5;">Loading categories...</div>
                                 <div class="seriesCategoriesList"></div>
                             </div>
+                            </div>
                         </div>
+
+                        <h2 class="sectionTitle">Output Folders</h2>
+                        <div class="fieldDescription" style="margin-bottom:0.65em;">Library destination: <code class="libraryOutputRoot"></code> · set in Settings → Library Paths.</div>
+                        <select class="selSeriesFolderMode" style="display:none;">
+                            <option value="single">Single Folder</option>
+                            <option value="custom">Multiple Folders</option>
+                        </select>
+                        <div class="folder-mode-cards seriesFolderModeCards">
+                            <div class="folder-mode-card" data-mode="single">
+                                <div class="folder-mode-card-title">Single Folder <span class="folder-mode-card-check">&#10003;</span></div>
+                                <pre>TV Shows/
+&#9500;&#9472; Crime Drama (2022)/
+&#9492;&#9472; Sci-Fi Series (2019)/</pre>
+                            </div>
+                            <div class="folder-mode-card" data-mode="custom">
+                                <div class="folder-mode-card-title">Multiple Folders <span class="folder-mode-card-check">&#10003;</span></div>
+                                <pre>TV Shows/
+&#9500;&#9472; Spanish/
+&#9474;  &#9492;&#9472; Drama Series/
+&#9492;&#9472; HD/
+   &#9492;&#9472; Sci-Fi Show/</pre>
+                            </div>
+                        </div>
+                        <div class="libraryMappingWarning fieldDescription" role="status"></div>
 
                         <!-- Multiple folders mode: header + refresh -->
                         <div class="seriesFoldersContainer" style="display:none;">
                             <div class="fieldDescription" style="margin-bottom:0.5em;">
-                                Create folders and assign categories to each. Categories can be in multiple folders.
+                                Assign categories to named subfolders. If you assign a category to more than one folder, the last assignment wins.
                             </div>
                             <div style="margin-bottom:0;">
                                 <button class="btnLoadSeriesCategoriesMulti raised button-secondary" is="emby-button" type="button" style="border:1px solid rgba(128,128,128,0.25);">
@@ -1193,35 +1237,38 @@
                                 <span class="seriesCategoriesMultiStatus" style="margin-left:0.5em; color:var(--xt-accent);"></span>
                             </div>
                         </div>
-                </div><!-- end settings card -->
+                </div><!-- end output folders card -->
                 <div class="seriesMultiFolderEmptyHint fieldDescription" style="display:none; margin:0 0 0.6em; padding:0.65em 0.85em; border:1px dashed rgba(128,128,128,0.35); border-radius:6px; line-height:1.45;">
                     In Multiple Folders mode the flat category list is replaced by <strong>per-folder</strong> assignments.
                     Click <strong>+ Add Folder</strong> below, use <strong>Refresh Categories</strong>, tick which series categories belong in that folder, then <strong>save</strong> plugin settings before syncing.
-                    With no folders or no categories assigned, sync cannot place any series (everything would be skipped).
                 </div>
                 <div class="seriesFoldersList"></div>
                 <button class="btnAddSeriesFolder raised button-secondary" is="emby-button" type="button" style="margin-top:0.5em; margin-bottom:1em; display:none;">
                     <span>+ Add Folder</span>
                 </button>
 
-                        <div style="margin-top:1em; display:flex; gap:0.5em; flex-wrap:wrap;">
+                        <h2 class="sectionTitle">Sync</h2>
+                        <div class="fieldDescription">Sync uses saved plugin settings. Save category or folder changes before starting it.</div>
+                        <div style="margin-top:0.6em; display:flex; gap:0.5em; flex-wrap:wrap;">
                             <button class="btnSyncSeries raised button-submit" is="emby-button" type="button">
                                 <span>Sync TV Shows Now</span>
                             </button>
                             <button class="btnStopSeries raised button-secondary" is="emby-button" type="button">
-                                <span>Stop Sync</span>
+                                <span>Stop This Sync</span>
                             </button>
                         </div>
                         <div class="syncSeriesResult" style="margin-top:0.5em;"></div>
 
+                        <h2 class="sectionTitle">Maintenance</h2>
                         <div class="danger-zone">
                             <div class="danger-zone-header">
                                 <span>Danger Zone</span>
                                 <span class="danger-zone-arrow">&#9654;</span>
                             </div>
                             <div class="danger-zone-content">
+                                <div class="fieldDescription">Review XC2EMBY-generated files and choose which items to remove.</div>
                                 <button class="btnSelectiveDeleteSeries raised block" is="emby-button" type="button">
-                                    <span>Browse &amp; Delete TV Shows</span>
+                                    <span>Review Generated STRM Files</span>
                                 </button>
                                 <div class="selectiveDeleteSeriesPanel" style="display:none;"></div>
                             </div>
@@ -1250,32 +1297,12 @@
                 </div>
 
                 <div class="verticalSection liveTvSettings">
-                    <h2 class="sectionTitle">Playback &amp; Cache</h2>
+                    <h2 class="sectionTitle">Playback</h2>
                     <div class="settingsOptionList">
                         <div class="settingsOptionItem liveTvSettings">
                             <div>
-                                <div class="settingsOptionTitle">Refresh Channel &amp; EPG Cache</div>
-                                <div class="settingsOptionDescription">Clear XC2EMBY's channel/guide cache and ask Emby to refresh guide data.</div>
-                                <div class="refreshCacheResult" style="margin-top:0.45em;"></div>
-                            </div>
-                            <button class="btnRefreshCache raised button-secondary" is="emby-button" type="button">
-                                <span>Refresh</span>
-                            </button>
-                        </div>
-                        <div class="settingsOptionItem liveTvSettings">
-                            <div>
-                                <div class="settingsOptionTitle">Codec Probe Cache</div>
-                                <div class="settingsOptionDescription">Force channels to be re-probed on next tune. Cached codec, frame-rate, and bitrate data is used immediately for fast startup and refreshed in the background.</div>
-                                <div class="clearCodecCacheResult" style="margin-top:0.45em;"></div>
-                            </div>
-                            <button class="btnClearCodecCache raised button-secondary" is="emby-button" type="button">
-                                <span>Clear</span>
-                            </button>
-                        </div>
-                        <div class="settingsOptionItem liveTvSettings">
-                            <div>
                                 <div class="settingsOptionTitle">Stream Format</div>
-                                <div class="settingsOptionDescription">MPEG-TS is usually best for lower latency; HLS can help with some clients.</div>
+                                <div class="settingsOptionDescription">MPEG-TS is recommended for shared playback. Try HLS only if your provider offers it and your clients work better with it.</div>
                             </div>
                             <div class="selectContainer">
                                 <select class="selOutputFormat" is="emby-select" label=" ">
@@ -1288,7 +1315,7 @@
                         <div class="settingsOptionItem liveTvSettings">
                             <div>
                                 <div class="settingsOptionTitle">Shared MPEG-TS Relay (Recommended)</div>
-                                <div class="settingsOptionDescription">Share one provider playback connection per channel through Emby, including remuxing and transcoding. Compatible clients receive original codecs without forced encoding. Uses bounded memory and takes priority over provider-direct playback and automatic HLS fallback. Explicit HLS output is unchanged.</div>
+                                <div class="settingsOptionDescription">Share one provider connection per channel, even when Emby remuxes or transcodes. This does not force transcoding.</div>
                             </div>
                             <div class="checkboxContainer checkboxContainer-withDescription">
                                 <label>
@@ -1297,65 +1324,47 @@
                                 </label>
                             </div>
                         </div>
-                        <div class="settingsOptionItem liveTvSettings">
-                            <div>
-                                <div class="settingsOptionTitle">Provider Direct Play</div>
-                                <div class="settingsOptionDescription">Let compatible clients connect directly to the provider. This bypasses guaranteed connection sharing. Applies when shared MPEG-TS relay is off, or when HLS is explicitly selected.</div>
-                            </div>
-                            <div class="checkboxContainer checkboxContainer-withDescription">
-                                <label>
-                                    <input class="chkLiveTvDirectPlay" type="checkbox" is="emby-checkbox" />
-                                    <span>Enabled</span>
-                                </label>
-                            </div>
-                        </div>
-                        <div class="settingsOptionItem liveTvSettings">
-                            <div>
-                                <div class="settingsOptionTitle">Adaptive HLS Fallback</div>
-                                <div class="settingsOptionDescription">Advanced provider-direct mode only: temporarily use provider HLS after three confirmed upstream read stalls within five minutes. Ordinary stops and channel changes never trigger this. Disabled by shared relay mode; provider HLS must be supported and can use separate connections.</div>
-                            </div>
-                            <div class="checkboxContainer checkboxContainer-withDescription">
-                                <label>
-                                    <input class="chkAdaptiveHlsFallback" type="checkbox" is="emby-checkbox" />
-                                    <span>Enabled</span>
-                                </label>
-                            </div>
-                        </div>
-                        <div class="settingsOptionItem liveTvSettings adaptiveHlsSettings">
-                            <div>
-                                <div class="settingsOptionTitle">HLS Override Duration</div>
-                                <div class="settingsOptionDescription">After the fallback triggers, return the channel to MPEG-TS automatically after this many minutes.</div>
-                            </div>
-                            <div class="inputContainer">
-                                <input class="txtAdaptiveHlsOverrideMinutes" type="number" is="emby-input"
-                                       label="Minutes" min="5" max="1440" step="5" />
-                            </div>
-                        </div>
-                        <div class="settingsOptionItem liveTvSettings">
-                            <div>
-                                <div class="settingsOptionTitle">Guide Category Grouping</div>
-                                <div class="settingsOptionDescription">Send category names so Emby can group channels in the guide.</div>
-                            </div>
-                            <div class="checkboxContainer checkboxContainer-withDescription">
-                                <label>
-                                    <input class="chkIncludeGroupTitle" type="checkbox" is="emby-checkbox" />
-                                    <span>Enabled</span>
-                                </label>
-                            </div>
-                        </div>
-                        <div class="settingsOptionItem liveTvSettings">
-                            <div>
-                                <div class="settingsOptionTitle">Channel Logo Cache</div>
-                                <div class="settingsOptionDescription">During guide refresh, delete cached channel images so Emby can re-fetch current logos.</div>
-                            </div>
-                            <div class="checkboxContainer checkboxContainer-withDescription">
-                                <label>
-                                    <input class="chkClearLiveTvLogoCacheOnRefresh" type="checkbox" is="emby-checkbox" />
-                                    <span>Enabled</span>
-                                </label>
-                            </div>
-                        </div>
+                        <div class="liveRoutingSummary fieldDescription" role="status" style="margin:0.6em 0;"></div>
                     </div>
+                    <details style="margin-top:0.8em;">
+                        <summary>Advanced Playback</summary>
+                        <div class="settingsOptionList">
+                            <div class="settingsOptionItem liveTvSettings">
+                                <div>
+                                    <div class="settingsOptionTitle">Provider Direct Play</div>
+                                    <div class="settingsOptionDescription">Allow compatible clients to bypass Emby and connect directly to the provider. Can reduce server bandwidth but may use a separate provider connection per device.</div>
+                                </div>
+                                <div class="checkboxContainer checkboxContainer-withDescription">
+                                    <label>
+                                        <input class="chkLiveTvDirectPlay" type="checkbox" is="emby-checkbox" />
+                                        <span>Enabled</span>
+                                    </label>
+                                </div>
+                            </div>
+                            <div class="settingsOptionItem liveTvSettings">
+                                <div>
+                                    <div class="settingsOptionTitle">Adaptive HLS Fallback</div>
+                                    <div class="settingsOptionDescription">When shared relay is off, use provider HLS on the next tune after three confirmed upstream read stalls in five minutes. Ordinary playback stops do not count.</div>
+                                </div>
+                                <div class="checkboxContainer checkboxContainer-withDescription">
+                                    <label>
+                                        <input class="chkAdaptiveHlsFallback" type="checkbox" is="emby-checkbox" />
+                                        <span>Enabled</span>
+                                    </label>
+                                </div>
+                            </div>
+                            <div class="settingsOptionItem liveTvSettings adaptiveHlsSettings">
+                                <div>
+                                    <div class="settingsOptionTitle">HLS Override Duration</div>
+                                    <div class="settingsOptionDescription">How long new tunes on the affected channel use HLS before returning to MPEG-TS.</div>
+                                </div>
+                                <div class="inputContainer">
+                                    <input class="txtAdaptiveHlsOverrideMinutes" type="number" is="emby-input"
+                                           label="Minutes" min="5" max="1440" step="5" />
+                                </div>
+                            </div>
+                        </div>
+                    </details>
                 </div>
 
                 <div class="verticalSection liveTvSettings">
@@ -1389,16 +1398,6 @@
                     <div class="epgSettings settingsOptionList">
                         <div class="settingsOptionItem">
                             <div>
-                                <div class="settingsOptionTitle">Cache Duration</div>
-                                <div class="settingsOptionDescription">How long to cache the channel list and EPG guide data. Set this to match your sync interval. Minimum 5 minutes.</div>
-                            </div>
-                            <div class="inputContainer">
-                                <input class="txtCacheDurationMinutes" type="number" is="emby-input"
-                                       label="Minutes" min="5" max="1440" step="5" />
-                            </div>
-                        </div>
-                        <div class="settingsOptionItem">
-                            <div>
                                 <div class="settingsOptionTitle">EPG Days to Fetch</div>
                                 <div class="settingsOptionDescription">Number of days of guide data to include.</div>
                             </div>
@@ -1418,34 +1417,106 @@
                             </div>
                         </div>
                     </div>
+                    <div class="settingsOptionList">
+                        <div class="settingsOptionItem liveTvSettings">
+                            <div>
+                                <div class="settingsOptionTitle">M3U Category Grouping</div>
+                                <div class="settingsOptionDescription">Add category group titles to the M3U export. Emby’s native tuner supplies its own guide category tags.</div>
+                            </div>
+                            <div class="checkboxContainer checkboxContainer-withDescription">
+                                <label>
+                                    <input class="chkIncludeGroupTitle" type="checkbox" is="emby-checkbox" />
+                                    <span>Enabled</span>
+                                </label>
+                            </div>
+                        </div>
+                        <div class="settingsOptionItem">
+                            <div>
+                                <div class="settingsOptionTitle">Channel &amp; Guide Cache Age</div>
+                                <div class="settingsOptionDescription">How long XC2EMBY reuses cached channel and guide data. This does not schedule Emby’s guide refresh or VOD syncs. Minimum 5 minutes.</div>
+                            </div>
+                            <div class="inputContainer">
+                                <input class="txtCacheDurationMinutes" type="number" is="emby-input"
+                                       label="Minutes" min="5" max="1440" step="5" />
+                            </div>
+                        </div>
+                    </div>
                 </div>
 
-                <div class="verticalSection liveTvSettings">
+                <div class="verticalSection liveTvSettings liveCategorySection">
                     <h2 class="sectionTitle">Live TV Categories</h2>
                     <div class="fieldDescription" style="margin-bottom:0.5em;">
-                        Select which Live TV categories to include. Leave all unchecked to include all channels.
+                        Choose what XC2EMBY supplies to Emby. This does not change viewers’ category filters in the Emby guide.
                     </div>
-                    <div class="orphanedCategoriesBanner" style="display:none; margin-bottom:0.75em; padding:0.75em 1em; border-radius:4px; background:rgba(255,160,0,0.12); border:1px solid rgba(255,160,0,0.35);"></div>
-                    <div style="margin-bottom:0.5em;">
-                        <button class="btnLoadCategories raised button-secondary" is="emby-button" type="button">
-                            <span>Refresh Categories</span>
-                        </button>
-                        <button class="btnSelectAllCategories raised button-secondary" is="emby-button" type="button"
-                                style="margin-left:0.5em;" disabled>
-                            <span>Select All</span>
-                        </button>
-                        <button class="btnDeselectAllCategories raised button-secondary" is="emby-button" type="button"
-                                style="margin-left:0.5em;" disabled>
-                            <span>Deselect All</span>
-                        </button>
+                    <div class="selectContainer">
+                        <select class="selLiveCategoryMode" is="emby-select" label="Channels to include">
+                            <option value="all">All categories</option>
+                            <option value="selected">Selected categories</option>
+                        </select>
                     </div>
-                    <input type="text" class="categorySearchInput liveCategorySearch" placeholder="Filter categories..." />
-                    <div class="category-count-badge liveCategoryCountBadge" style="display:none;"><span class="countSelected">0</span> / <span class="countTotal">0</span> categories selected</div>
-                    <div class="categoriesContainer" style="max-height:450px; overflow-y:auto; border:1px solid rgba(128,128,128,0.15); border-radius:4px; padding:0.5em;">
-                        <div class="categoriesLoading" style="display:none; opacity:0.5;">Loading categories...</div>
-                        <div class="categoriesList"></div>
+                    <div class="liveCategorySelectionSummary fieldDescription" role="status"></div>
+                    <div class="liveCategoryEditor">
+                        <div class="orphanedCategoriesBanner" style="display:none; margin-bottom:0.75em; padding:0.75em 1em; border-radius:4px; background:rgba(255,160,0,0.12); border:1px solid rgba(255,160,0,0.35);"></div>
+                        <div style="margin-bottom:0.5em;">
+                            <button class="btnLoadCategories raised button-secondary" is="emby-button" type="button">
+                                <span>Refresh Categories</span>
+                            </button>
+                            <button class="btnSelectAllCategories raised button-secondary" is="emby-button" type="button"
+                                    style="margin-left:0.5em;" disabled>
+                                <span>Select All</span>
+                            </button>
+                            <button class="btnDeselectAllCategories raised button-secondary" is="emby-button" type="button"
+                                    style="margin-left:0.5em;" disabled>
+                                <span>Clear Selection</span>
+                            </button>
+                        </div>
+                        <input type="text" class="categorySearchInput liveCategorySearch" placeholder="Filter categories..." aria-label="Search Live TV categories" />
+                        <label style="display:inline-block; margin:0.4em 0;"><input type="checkbox" class="chkShowExcludedLiveCategories" /> Show excluded only</label>
+                        <div class="liveCategoryLoadResult fieldDescription" role="status"></div>
+                        <div class="categoriesContainer" style="max-height:450px; overflow-y:auto; border:1px solid rgba(128,128,128,0.15); border-radius:4px; padding:0.5em;">
+                            <div class="categoriesLoading" style="display:none; opacity:0.5;">Loading categories...</div>
+                            <div class="categoriesList"></div>
+                        </div>
                     </div>
                 </div>
+
+                <details class="verticalSection liveTvSettings liveTroubleshootingSection">
+                    <summary>Troubleshooting</summary>
+                    <div class="settingsOptionList">
+                        <div class="settingsOptionItem liveTvSettings">
+                            <div>
+                                <div class="settingsOptionTitle">Refresh Channels &amp; Guide</div>
+                                <div class="settingsOptionDescription">Clear XC2EMBY's channel/guide cache and ask Emby to refresh guide data.</div>
+                                <div class="refreshCacheResult" style="margin-top:0.45em;"></div>
+                            </div>
+                            <button class="btnRefreshCache raised button-secondary" is="emby-button" type="button">
+                                <span>Refresh</span>
+                            </button>
+                        </div>
+                        <div class="settingsOptionItem liveTvSettings">
+                            <div>
+                                <div class="settingsOptionTitle">Clear Codec Cache</div>
+                                <div class="settingsOptionDescription">Use when a channel’s reported codecs or bitrate are stale. Clearing the cache makes channels probe again on their next tune.</div>
+                                <div class="clearCodecCacheResult" style="margin-top:0.45em;"></div>
+                            </div>
+                            <button class="btnClearCodecCache raised button-secondary" is="emby-button" type="button">
+                                <span>Clear</span>
+                            </button>
+                        </div>
+                        <div class="settingsOptionItem liveTvSettings">
+                            <div>
+                                <div class="settingsOptionTitle">Reload Channel Logos on Guide Refresh</div>
+                                <div class="settingsOptionDescription">Leave off unless logos are stale. When enabled, XC2EMBY clears cached logo images during its guide refresh so Emby re-fetches them.</div>
+                            </div>
+                            <div class="checkboxContainer checkboxContainer-withDescription">
+                                <label>
+                                    <input class="chkClearLiveTvLogoCacheOnRefresh" type="checkbox" is="emby-checkbox" />
+                                    <span>Enabled</span>
+                                </label>
+                            </div>
+                        </div>
+                    </div>
+                </details>
 
                 </div><!-- end tabLiveTv -->
 

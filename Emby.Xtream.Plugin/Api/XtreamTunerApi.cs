@@ -75,12 +75,14 @@ namespace Emby.Xtream.Plugin.Api
     [Route("/XC2EMBY/Categories/Vod", "GET", Summary = "Gets VOD movie categories from Xtream API")]
     public class GetVodCategories : IReturn<List<Category>>
     {
+        public bool FetchOnly { get; set; }
     }
 
     [Authenticated(Roles = "Admin")]
     [Route("/XC2EMBY/Categories/Series", "GET", Summary = "Gets Series categories from Xtream API")]
     public class GetSeriesCategories : IReturn<List<Category>>
     {
+        public bool FetchOnly { get; set; }
     }
 
     [Authenticated(Roles = "Admin")]
@@ -111,6 +113,7 @@ namespace Emby.Xtream.Plugin.Api
     [Route("/XC2EMBY/Sync/Stop", "POST", Summary = "Stops the active STRM sync")]
     public class StopSync : IReturn<SyncResult>
     {
+        public string Library { get; set; }
     }
 
     [Authenticated(Roles = "Admin")]
@@ -205,6 +208,7 @@ namespace Emby.Xtream.Plugin.Api
         public string BaseUrl  { get; set; }
         public string Username { get; set; }
         public string Password { get; set; }
+        public string HttpUserAgent { get; set; }
     }
 
     [Authenticated(Roles = "Admin")]
@@ -245,9 +249,10 @@ namespace Emby.Xtream.Plugin.Api
     }
 
     [Authenticated(Roles = "Admin")]
-    [Route("/XC2EMBY/Sync/PendingOrphans", "POST", Summary = "Deletes all staged orphan files")]
+    [Route("/XC2EMBY/Sync/PendingOrphans", "POST", Summary = "Deletes staged orphan files that still pass safety checks")]
     public class CommitPendingOrphans : IReturn<SyncResult>
     {
+        public string ReviewToken { get; set; }
     }
 
     [Authenticated(Roles = "Admin")]
@@ -331,6 +336,8 @@ namespace Emby.Xtream.Plugin.Api
         public bool Success { get; set; }
         public int Count { get; set; }
         public List<string> Paths { get; set; }
+        public List<PendingOrphanGroup> Groups { get; set; }
+        public string ReviewToken { get; set; }
     }
 
     public class ListContentItemsResult
@@ -590,10 +597,12 @@ namespace Emby.Xtream.Plugin.Api
                     .ToList();
             }
 
-            // Cache for instant UI loading
-            config.CachedVodCategories = System.Text.Json.JsonSerializer.Serialize(
-                sorted.Select(c => new { c.CategoryId, c.CategoryName }).ToList());
-            Plugin.Instance.SaveConfiguration();
+            if (!request.FetchOnly && sorted.Count > 0)
+            {
+                config.CachedVodCategories = System.Text.Json.JsonSerializer.Serialize(
+                    sorted.Select(c => new { c.CategoryId, c.CategoryName }).ToList());
+                Plugin.Instance.SaveConfiguration();
+            }
 
             return sorted;
         }
@@ -648,10 +657,12 @@ namespace Emby.Xtream.Plugin.Api
                     .ToList();
             }
 
-            // Cache for instant UI loading
-            config.CachedSeriesCategories = System.Text.Json.JsonSerializer.Serialize(
-                sorted2.Select(c => new { c.CategoryId, c.CategoryName }).ToList());
-            Plugin.Instance.SaveConfiguration();
+            if (!request.FetchOnly && sorted2.Count > 0)
+            {
+                config.CachedSeriesCategories = System.Text.Json.JsonSerializer.Serialize(
+                    sorted2.Select(c => new { c.CategoryId, c.CategoryName }).ToList());
+                Plugin.Instance.SaveConfiguration();
+            }
 
             return sorted2;
         }
@@ -955,7 +966,7 @@ namespace Emby.Xtream.Plugin.Api
             var syncService = Plugin.Instance.StrmSyncService;
             var result = new SyncResult();
 
-            if (syncService.StopActiveSync())
+            if (syncService.StopActiveSync(request.Library))
             {
                 result.Success = true;
                 result.Message = "Stop requested. The active sync will stop after the current file operation.";
@@ -963,7 +974,9 @@ namespace Emby.Xtream.Plugin.Api
             else
             {
                 result.Success = false;
-                result.Message = "No STRM sync is currently running.";
+                result.Message = string.IsNullOrWhiteSpace(request.Library)
+                    ? "No single STRM sync to stop. If multiple syncs are running, stop the specific library from its tab."
+                    : "No active STRM sync for that library. To cancel a queued scheduled task, use Emby's Scheduled Tasks.";
             }
 
             return result;
@@ -1033,22 +1046,27 @@ namespace Emby.Xtream.Plugin.Api
 
         public object Get(GetPendingOrphans request)
         {
+            var config = Plugin.Instance.Configuration;
             var paths = Plugin.Instance.StrmSyncService.GetPendingOrphans();
             return new PendingOrphansResult
             {
                 Success = true,
                 Count = paths.Count,
-                Paths = paths
+                Paths = paths,
+                Groups = OrphanReview.Group(config, paths),
+                ReviewToken = OrphanReview.Token(config, paths)
             };
         }
 
         public object Post(CommitPendingOrphans request)
         {
-            var removed = Plugin.Instance.StrmSyncService.CommitPendingOrphans();
+            var removed = Plugin.Instance.StrmSyncService.CommitPendingOrphans(request.ReviewToken);
             return new SyncResult
             {
-                Success = true,
-                Message = removed + " orphaned file(s) deleted."
+                Success = removed >= 0,
+                Message = removed < 0
+                    ? "The staged list changed or a sync is active. Wait for syncs to finish, then review the list again."
+                    : removed + " orphaned file(s) deleted. Files that failed safety checks were not deleted."
             };
         }
 
@@ -1459,6 +1477,7 @@ namespace Emby.Xtream.Plugin.Api
             var config = BuildSharedSyncConfig(source);
             config.SyncMovies = source.SyncDocumentaries;
             config.MovieRootFolderName = source.DocumentaryRootFolderName;
+            config.VodCategoryMode = source.EnableGenreBasedLibraryRouting ? source.VodCategoryMode : source.DocumentaryCategoryMode;
             config.SelectedVodCategoryIds = source.EnableGenreBasedLibraryRouting
                 ? source.SelectedVodCategoryIds ?? new int[0]
                 : source.SelectedDocumentaryCategoryIds ?? new int[0];
@@ -1728,12 +1747,30 @@ namespace Emby.Xtream.Plugin.Api
                     return new TestConnectionResult { Success = false, Message = string.Format("Access denied: Emby cannot write to '{0}'.", path) };
                 }
 
-                return new TestConnectionResult { Success = true, Message = "Path is valid and writable." };
+                return new TestConnectionResult { Success = true, Message = "STRM root is writable." };
             }
             catch (Exception ex)
             {
                 return new TestConnectionResult { Success = false, Message = string.Format("Invalid path: {0}", ex.Message) };
             }
+        }
+
+        internal static System.Net.Http.HttpRequestMessage CreateConnectionTestRequest(
+            string baseUrl, string username, string password, string enteredUserAgent, string savedUserAgent)
+        {
+            // An explicit blank tests without an override. Only an omitted
+            // field uses the saved value, for callers on older dashboard code.
+            var userAgent = enteredUserAgent ?? savedUserAgent;
+            if (userAgent != null && userAgent.Any(char.IsControl))
+                throw new ArgumentException("User-Agent cannot contain control characters.");
+
+            var url = string.Format(CultureInfo.InvariantCulture,
+                "{0}/player_api.php?username={1}&password={2}",
+                baseUrl.TrimEnd('/'), Uri.EscapeDataString(username), Uri.EscapeDataString(password));
+            var message = new System.Net.Http.HttpRequestMessage(System.Net.Http.HttpMethod.Get, url);
+            if (!string.IsNullOrWhiteSpace(userAgent))
+                message.Headers.TryAddWithoutValidation("User-Agent", userAgent.Trim());
+            return message;
         }
 
         public async Task<object> Post(TestXtreamConnection request)
@@ -1757,16 +1794,15 @@ namespace Emby.Xtream.Plugin.Api
 
             try
             {
-                var url = string.Format(
-                    System.Globalization.CultureInfo.InvariantCulture,
-                    "{0}/player_api.php?username={1}&password={2}",
-                    baseUrl, Uri.EscapeDataString(username), Uri.EscapeDataString(password));
-
                 string response;
                 using (var handler = new System.Net.Http.HttpClientHandler { AllowAutoRedirect = true })
                 using (var testHttpClient = new System.Net.Http.HttpClient(handler) { Timeout = TimeSpan.FromSeconds(10) })
+                using (var message = CreateConnectionTestRequest(baseUrl, username, password,
+                    request?.HttpUserAgent, config.HttpUserAgent))
+                using (var testResponse = await testHttpClient.SendAsync(message).ConfigureAwait(false))
                 {
-                    response = await testHttpClient.GetStringAsync(url).ConfigureAwait(false);
+                    testResponse.EnsureSuccessStatusCode();
+                    response = await testResponse.Content.ReadAsStringAsync().ConfigureAwait(false);
                 }
 
                 try

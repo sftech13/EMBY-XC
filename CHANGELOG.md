@@ -4,6 +4,15 @@ All notable changes to XC2EMBY are listed here, newest first.
 
 ---
 
+## v1.1.155
+- Standardized Movies, Documentaries, TV Shows and Docu Series tabs around source categories, output folders, sync and maintenance. Category refreshes use the saved provider settings and no longer save the form or rewrite scheduled-task triggers. Temporarily unavailable category IDs stay selected until explicitly removed, and inherited documentary sources and duplicate folder mappings are shown clearly.
+- Added explicit All and Selected VOD category scopes without changing legacy behavior. An empty explicit Selected scope skips the sync without writing or deleting files. Stop This Sync cancels only that library's active sync.
+- Moved history alongside Dashboard sync status. Grouped staged orphan paths by library and added confirmation of the exact reviewed batch and its count. Stale reviews are rejected; existing ownership, playback-validation and deletion safeguards remain in force.
+- Reorganized the main Settings tab around library behavior, file cleanup and schedule, with advanced sync performance, metadata and connection troubleshooting grouped separately. The cleanup summary shows preview/automatic mode and the effective percentage cap. A saved zero threshold now displays and round-trips correctly, while invalid or blank input cannot disable the cap. Clarified the STRM root-only write check, local-copy replacement and folder-naming effects.
+- Test Connection now uses the unsaved User-Agent value from the form (including an explicit blank). Added a daily schedule preview for enabled libraries based on the same staggered triggers sent to Emby, including midnight rollover. Existing scheduling, playback and cleanup defaults are unchanged.
+- Reorganized the Live TV settings around playback, categories and guide data. Added an effective playback-mode summary, moved alternative playback options to Advanced Playback and maintenance actions to Troubleshooting, and clarified the cache age and M3U grouping labels without changing playback defaults.
+- Added explicit All and Selected Live TV categories modes and a Show excluded only filter. Existing choices are preserved, including temporarily unavailable selected IDs. Empty or unmatched Selected filters no longer widen the lineup, including when the native tuner uses its fallback channel fetch.
+
 ## v1.1.154
 - Stop starting episode playback-validation requests for the current sync after HTTP 429, allowing only requests already in flight to finish. Defer untouched candidates without changing their failure state, report the actual checked/deferred counts, and retry them through later normal syncs. Rate limiting remains inconclusive and never authorizes deletion; existing separate-run 404/410 confirmation, ownership checks and orphan safeguards remain unchanged.
 - Added isolated regression tests for a 2,000-candidate rate-limit burst, bounded in-flight work, later-run recovery, cancellation and conservative deletion decisions.

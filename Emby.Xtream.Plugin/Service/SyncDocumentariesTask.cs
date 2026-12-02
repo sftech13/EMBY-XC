@@ -97,6 +97,7 @@ namespace Emby.Xtream.Plugin.Service
                 StrmLibraryPath = source.StrmLibraryPath,
                 SyncMovies = source.SyncDocumentaries,
                 MovieRootFolderName = source.DocumentaryRootFolderName,
+                VodCategoryMode = source.EnableGenreBasedLibraryRouting ? source.VodCategoryMode : source.DocumentaryCategoryMode,
                 SelectedVodCategoryIds = source.EnableGenreBasedLibraryRouting
                     ? source.SelectedVodCategoryIds ?? new int[0]
                     : source.SelectedDocumentaryCategoryIds ?? new int[0],

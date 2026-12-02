@@ -377,7 +377,8 @@ namespace Emby.Xtream.Plugin.Service
             catch (Exception ex) when (!(ex is TaskCanceledException) && !(ex is OperationCanceledException))
             {
                 Logger.Warn("LiveTvService channel fetch failed, falling back to direct API: {0}", ex.Message);
-                return await FetchAllChannelsDirectAsync(config).ConfigureAwait(false);
+                var fetched = await FetchAllChannelsDirectAsync(config).ConfigureAwait(false);
+                return LiveTvService.ApplyChannelFilters(fetched, config);
             }
         }
 

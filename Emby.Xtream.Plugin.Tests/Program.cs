@@ -23,6 +23,15 @@ namespace Emby.Xtream.Plugin.Tests
         {
             var tests = new List<(string Name, Func<Task> Run)>
             {
+                ("provider connection test uses unsaved User-Agent, supports blank and preserves old callers", ConnectionTestUsesEnteredUserAgentAsync),
+                ("provider connection test rejects control characters in User-Agent", ConnectionTestRejectsInvalidUserAgentAsync),
+                ("VOD category scope preserves legacy defaults and documentary inheritance", VodScopePreservesLegacyAndInheritanceAsync),
+                ("empty explicit VOD selection preserves existing files without fetching", EmptyExplicitVodSelectionSkipsSafelyAsync),
+                ("Stop Sync cancels only the requested library when syncs overlap", StopSyncTargetsRequestedLibraryAsync),
+                ("pending orphan review is grouped by exact root and tied to the reviewed batch", StagedOrphanReviewMatchesSnapshotAsync),
+                ("legacy Live TV filters migrate without broadening existing selections", LegacyLiveCategoriesPreserveSelectionsAsync),
+                ("selected Live TV categories never widen when empty or temporarily absent", SelectedLiveCategoriesNeverWidenAsync),
+                ("all Live TV categories retains saved picks and adult filtering", AllLiveCategoriesPreserveSavedPicksAsync),
                 ("playback HTTP 429 stops the remaining validation batch", Playback429StopsRemainingBatchAsync),
                 ("playback service preserves files and deferred state on HTTP 429", Playback429ServicePreservesDeferredStatesAsync),
                 ("playback rate limit retains only requests already in flight", Playback429AllowsOnlyExistingInflightAsync),
