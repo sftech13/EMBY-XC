@@ -5195,17 +5195,19 @@ namespace Emby.Xtream.Plugin.Service
                 Math.Min(2, Math.Min(
                     Math.Max(1, config.SyncParallelism),
                     Math.Max(1, config.TunerCount))));
-            var gate = new SemaphoreSlim(parallelism, parallelism);
             var validator = new EpisodePlaybackValidator(_httpClient, config.HttpUserAgent);
-            var tasks = orderedCandidates.Select(async candidate =>
+            int checkedCount;
+            using (var gate = new EpisodePlaybackValidationGate(parallelism))
             {
-                await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
-                try
+                var tasks = orderedCandidates.Select(async candidate =>
                 {
-                    var state = states[candidate.RelativePath];
-                    var result = await validator.ValidateAsync(
-                        candidate.PlaybackUrl,
+                    var result = await gate.ValidateAsync(
+                        () => validator.ValidateAsync(candidate.PlaybackUrl, cancellationToken),
                         cancellationToken).ConfigureAwait(false);
+                    // Deferred checks are not failures, observations or deletion
+                    // authority. Leave their existing validation state untouched.
+                    if (result == null) return;
+                    var state = states[candidate.RelativePath];
                     var deleteAllowed = EpisodePlaybackValidator.ApplyResult(
                         state,
                         result,
@@ -5255,18 +5257,22 @@ namespace Emby.Xtream.Plugin.Service
                             result.Detail,
                             candidate.RelativePath);
                     }
-                }
-                finally
+                });
+                await Task.WhenAll(tasks).ConfigureAwait(false);
+                checkedCount = gate.CheckedCount;
+                if (gate.IsRateLimited)
                 {
-                    gate.Release();
+                    _logger.Warn(
+                        "[playback validation] Provider returned HTTP 429; stopped new playback checks for this run. Checked {0}; deferred {1} remaining URL(s) without changing their playback-failure state. Rate limiting is not proof of a dead stream.",
+                        checkedCount,
+                        orderedCandidates.Count - checkedCount);
                 }
-            });
-            await Task.WhenAll(tasks).ConfigureAwait(false);
+            }
 
             config.SeriesPlaybackValidationJson = STJ.JsonSerializer.Serialize(states, JsonOptions);
             _logger.Info(
                 "[playback validation] Checked {0} episode URL(s) at parallelism {1}: {2} alive, {3} first definitive failure(s), {4} inconclusive, {5} eligible after repeated 404/410",
-                orderedCandidates.Count,
+                checkedCount,
                 parallelism,
                 Volatile.Read(ref alive),
                 Volatile.Read(ref firstDefinitive),

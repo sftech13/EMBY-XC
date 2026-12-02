@@ -5,7 +5,7 @@
     <LangVersion>7.3</LangVersion>
     <AssemblyName>XC2EMBY.Plugin</AssemblyName>
     <RootNamespace>Emby.Xtream.Plugin</RootNamespace>
-    <VersionPrefix>1.1.153</VersionPrefix>
+    <VersionPrefix>1.1.154</VersionPrefix>
     <EmbySdkVersion Condition="'$(EmbySdkVersion)' == ''">4.8.0.80</EmbySdkVersion>
     <VersionSuffix></VersionSuffix>
     <Version Condition="'$(VersionSuffix)' == ''">$(VersionPrefix)</Version>

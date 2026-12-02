@@ -23,6 +23,12 @@ namespace Emby.Xtream.Plugin.Tests
         {
             var tests = new List<(string Name, Func<Task> Run)>
             {
+                ("playback HTTP 429 stops the remaining validation batch", Playback429StopsRemainingBatchAsync),
+                ("playback service preserves files and deferred state on HTTP 429", Playback429ServicePreservesDeferredStatesAsync),
+                ("playback rate limit retains only requests already in flight", Playback429AllowsOnlyExistingInflightAsync),
+                ("playback rate-limit breaker resets for a later sync", PlaybackRateLimitIsRunLocalAsync),
+                ("playback circuit retains separate-run deletion safeguards", PlaybackOtherFailuresKeepDeletionGuardsAsync),
+                ("canceling a playback-validation waiter starts no HTTP request", PlaybackGateCancellationDoesNotStartQueuedWorkAsync),
                 ("near-limit ASCII and UTF-8 NFO filenames use short atomic temporary names", NfoTemporaryNamesStayShortAsync),
                 ("second response preserves a recovering full single-viewer queue", SharedViewerJoinPreservesRecoveringQueueAsync),
                 ("real response subscriptions wake a full queue without expanding its memory cap", LiveResponseSubscriptionHandoffAsync),

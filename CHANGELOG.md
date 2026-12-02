@@ -4,6 +4,10 @@ All notable changes to XC2EMBY are listed here, newest first.
 
 ---
 
+## v1.1.154
+- Stop starting episode playback-validation requests for the current sync after HTTP 429, allowing only requests already in flight to finish. Defer untouched candidates without changing their failure state, report the actual checked/deferred counts, and retry them through later normal syncs. Rate limiting remains inconclusive and never authorizes deletion; existing separate-run 404/410 confirmation, ownership checks and orphan safeguards remain unchanged.
+- Added isolated regression tests for a 2,000-candidate rate-limit burst, bounded in-flight work, later-run recovery, cancellation and conservative deletion decisions.
+
 ## v1.1.153
 - Added recommended Shared MPEG-TS Relay mode, enabled by default while retaining an explicit advanced opt-out. Disable provider-direct capability for shared TS media sources and give server-side FFmpeg Emby's existing local-only LiveStreamFiles endpoint after opening, using the configured loopback API port/base path and opaque stream instance ID. Retain the original provider URL privately for the same deferred, bounded upstream producer; no additional server, API key, disk buffer, forced video encoding or blocking probe is introduced. Configured provider User-Agent is retained for upstream reads. Explicit HLS, codec/caption caches and recording/consumer ownership remain intact.
 - Removed playback-start/stop monitoring and its memory stores: ordinary stops can no longer force channel-wide HLS. Recommended shared mode takes precedence over adaptive overrides and remains MPEG-TS. Advanced provider-direct mode retains only confirmed upstream-stall fallback, default off; its channel-wide scope and HLS/403 visibility limitations are documented. Added settings precedence/persistence, loopback URL safety, deferred opening, mixed-consumer one-upstream and UI regression coverage.
