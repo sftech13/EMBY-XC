@@ -109,6 +109,18 @@ namespace Emby.Xtream.Plugin
 
         public ProviderHealthMonitor ProviderHealth => _providerHealth;
 
+        public override void UpdateConfiguration(BasePluginConfiguration configuration)
+        {
+            if (configuration is PluginConfiguration updated && string.IsNullOrWhiteSpace(updated.StrmLibraryPath))
+            {
+                // A blank form/API field must never silently move an established library.
+                updated.StrmLibraryPath = Configuration.StrmLibraryPath;
+                updated.ApplyDefaultStrmLibraryPath(ApplicationPaths.ProgramDataPath);
+            }
+
+            base.UpdateConfiguration(configuration);
+        }
+
         public Stream GetThumbImage()
         {
             return GetType().Assembly.GetManifestResourceStream("Emby.Xtream.Plugin.thumb.png");

@@ -77,9 +77,13 @@ namespace Emby.Xtream.Plugin.Service
             {
                 var currentVersion = GetType().Assembly.GetName().Version?.ToString() ?? string.Empty;
                 var config = Plugin.Instance.Configuration;
+                var setDefaultRoot = config.ApplyDefaultStrmLibraryPath(Plugin.Instance.PluginPaths.ProgramDataPath);
 
                 if (string.Equals(config.LastInstalledVersion, currentVersion, StringComparison.Ordinal))
+                {
+                    if (setDefaultRoot) Plugin.Instance.SaveConfiguration();
                     return;
+                }
 
                 _logger.Info("XC2EMBY version changed {0} → {1}",
                     config.LastInstalledVersion, currentVersion);

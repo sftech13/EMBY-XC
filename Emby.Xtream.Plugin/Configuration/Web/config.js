@@ -12,8 +12,14 @@ function (BaseView, loading) {
         return val;
     }
 
+    function libraryPathHint(root, folder) {
+        if (!root || /^(?:[\\/]|[a-z]:[\\/])/i.test(folder)) return folder;
+        var separator = /^(?:[a-z]:[\\/]|\\\\)/i.test(root) ? '\\' : '/';
+        return root + (/[\\/]$/.test(root) ? '' : separator) + folder;
+    }
+
     function refreshSubfolderHints(view) {
-        var root = (view.querySelector('.txtStrmLibraryPath').value || '').replace(/\/+$/, '');
+        var root = (view.querySelector('.txtStrmLibraryPath').value || '').trim();
         var pairs = [
             ['.txtMovieRootFolderName',           '.movieSubfolderHint'],
             ['.txtDocumentaryRootFolderName',     '.documentarySubfolderHint'],
@@ -26,7 +32,7 @@ function (BaseView, loading) {
             if (!input || !hint) return;
             var val = (input.value || '').trim();
             if (!val) { hint.textContent = ''; return; }
-            hint.textContent = /^(?:[\\/]|[a-z]:[\\/])/i.test(val) ? val : (root ? root + '/' + val : val);
+            hint.textContent = libraryPathHint(root, val);
         });
         ['Movies', 'Documentaries', 'Series', 'DocuSeries'].forEach(function (tab, i) {
             var output = view.querySelector('.tab' + tab + ' .libraryOutputRoot');
@@ -659,7 +665,7 @@ function (BaseView, loading) {
             instance.selectedDocuSeriesCategoryIds = config.SelectedDocuSeriesCategoryIds || [];
 
             // Sync settings
-            var strmRoot = (config.StrmLibraryPath || '/config/xtream').replace(/\/+$/, '');
+            var strmRoot = config.StrmLibraryPath || '';
             view.querySelector('.txtStrmLibraryPath').value = strmRoot;
             view.querySelector('.txtMovieRootFolderName').value = stripRoot(config.MovieRootFolderName || 'Movies', strmRoot);
             view.querySelector('.txtDocumentaryRootFolderName').value = stripRoot(config.DocumentaryRootFolderName || 'Documentaries', strmRoot);
@@ -810,7 +816,7 @@ function (BaseView, loading) {
             instance.selectedDocuSeriesCategoryIds = selectedDocuSeriesCategoryIds;
 
             // Sync settings
-            config.StrmLibraryPath = view.querySelector('.txtStrmLibraryPath').value.replace(/\/+$/, '') || '/config/xtream';
+            config.StrmLibraryPath = view.querySelector('.txtStrmLibraryPath').value.trim() || config.StrmLibraryPath || '';
             config.MovieRootFolderName = (view.querySelector('.txtMovieRootFolderName').value || 'Movies').trim() || 'Movies';
             config.DocumentaryRootFolderName = (view.querySelector('.txtDocumentaryRootFolderName').value || 'Documentaries').trim() || 'Documentaries';
             config.SeriesRootFolderName = (view.querySelector('.txtSeriesRootFolderName').value || 'TV Shows').trim() || 'TV Shows';

@@ -16,6 +16,18 @@ namespace Emby.Xtream.Plugin.Service
 
     internal static class OrphanReview
     {
+        internal static readonly StringComparer PathComparer = Path.DirectorySeparatorChar == '\\'
+            ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
+        private static readonly StringComparison PathComparison = Path.DirectorySeparatorChar == '\\'
+            ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+
+        internal sealed class Location
+        {
+            internal string Library { get; set; }
+            internal string Root { get; set; }
+            internal string FullPath { get; set; }
+        }
+
         private static (string Library, string Folder)[] GetRoots(PluginConfiguration config) => new[]
         {
             ("Movies", StrmSyncService.GetMovieRootFolderName(config)),
@@ -26,30 +38,8 @@ namespace Emby.Xtream.Plugin.Service
 
         internal static List<PendingOrphanGroup> Group(PluginConfiguration config, IEnumerable<string> paths)
         {
-            var root = config.StrmLibraryPath ?? string.Empty;
-            var roots = GetRoots(config)
-                .Select(entry => (entry.Library, Full: FullPath(root, entry.Folder)))
-                .Where(entry => entry.Full != null)
-                .Select(entry => (entry.Library, Prefix: entry.Full.TrimEnd(
-                    Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar))
-                .OrderByDescending(entry => entry.Prefix.Length)
-                .ToArray();
-            var comparison = Path.DirectorySeparatorChar == '\\' ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
-            return paths.GroupBy(path =>
-            {
-                var full = FullPath(root, path);
-                var library = "Unrecognized library";
-                var longest = 0;
-                foreach (var entry in roots)
-                {
-                    if (entry.Prefix.Length < longest) break;
-                    if (full == null || !full.StartsWith(entry.Prefix, comparison)) continue;
-                    if (longest == entry.Prefix.Length) return "Unrecognized library";
-                    longest = entry.Prefix.Length;
-                    library = entry.Library;
-                }
-                return library;
-            }).OrderBy(group => group.Key, StringComparer.Ordinal).Select(group => new PendingOrphanGroup
+            return paths.GroupBy(path => Resolve(config, path, forDeletion: false)?.Library ?? "Unrecognized library")
+                .OrderBy(group => group.Key, StringComparer.Ordinal).Select(group => new PendingOrphanGroup
             {
                 Library = group.Key,
                 Paths = group.OrderBy(path => path, StringComparer.Ordinal).ToList(),
@@ -70,13 +60,48 @@ namespace Emby.Xtream.Plugin.Service
             }
         }
 
-        private static string FullPath(string root, string path)
+        internal static Location Resolve(PluginConfiguration config, string path, bool forDeletion)
+        {
+            var fullPath = ResolveFullPath(config.StrmLibraryPath, path);
+            if (fullPath == null) return null;
+            Location location = null;
+            var matchedLength = -1;
+            foreach (var entry in GetRoots(config))
+            {
+                var root = ResolveFullPath(config.StrmLibraryPath, entry.Folder);
+                if (root == null || !IsUnderRoot(fullPath, root)) continue;
+                var length = root.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar).Length;
+                // Display the most specific library; never delete when two libraries claim the path.
+                if (forDeletion && matchedLength >= 0) return null;
+                if (length < matchedLength) continue;
+                if (length == matchedLength)
+                {
+                    location = null;
+                    continue;
+                }
+                matchedLength = length;
+                location = new Location { Library = entry.Library, Root = root, FullPath = fullPath };
+            }
+            return location;
+        }
+
+        internal static string ResolveFullPath(string root, string path)
         {
             if (string.IsNullOrWhiteSpace(path)) return null;
-            try { return Path.GetFullPath(Path.Combine(root, path)); }
+            try
+            {
+                if (Path.IsPathRooted(path)) return Path.GetFullPath(path);
+                if (string.IsNullOrWhiteSpace(root) || !Path.IsPathRooted(root)) return null;
+                var full = Path.GetFullPath(Path.Combine(root, path));
+                return IsUnderRoot(full, Path.GetFullPath(root)) ? full : null;
+            }
             catch (ArgumentException) { return null; }
             catch (NotSupportedException) { return null; }
             catch (IOException) { return null; }
         }
+
+        private static bool IsUnderRoot(string path, string root) =>
+            path.StartsWith(root.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) +
+                Path.DirectorySeparatorChar, PathComparison);
     }
 }

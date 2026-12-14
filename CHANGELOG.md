@@ -4,6 +4,11 @@ All notable changes to XC2EMBY are listed here, newest first.
 
 ---
 
+## v1.1.157
+- Fresh installs default the STRM root to `xc2emby-strm` under Emby's program data directory. Existing configured paths (including the old Docker-style default) are retained.
+- Locate FFprobe from Emby's media encoder configuration and installation directories before using system locations or PATH. Supports Windows's `ffprobe.exe` and refreshes discovery when the codec cache is cleared.
+- Resolve staged orphan paths against the configured library, including absolute destinations outside the main STRM root. Preserve overlapping/unmanaged paths, foreign files, and episodes without matching repeated playback failures or a surviving same-URL replacement.
+
 ## v1.1.156
 - Fixed a test compilation error on newer C# compilers that blocked the v1.1.155 CI and release builds. The orphan review test now explicitly uses LINQ's non-mutating reverse operation. This release carries forward the v1.1.155 settings and sync improvements without changing plugin behavior.
 

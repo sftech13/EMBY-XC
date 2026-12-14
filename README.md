@@ -45,7 +45,7 @@
 
 ## Features Overview
 
-> Current release: **v1.1.156** — see [CHANGELOG.md](CHANGELOG.md) for full version history.
+> Current release: **v1.1.157** — see [CHANGELOG.md](CHANGELOG.md) for full version history.
 
 ### Live TV
 - Registers as a native Emby tuner host — channels appear in Live TV just like any other tuner
@@ -186,13 +186,15 @@ Click **Test Connection** to verify provider account access using the URL, crede
 
 #### STRM Library Path
 
-The base directory where Movies, Documentaries, TV Shows, and Docu Series folders will be created. Example: `/media/xtream` -> movies go to `/media/xtream/Movies`, series go to `/media/xtream/TV Shows`.
+The base directory where Movies, Documentaries, TV Shows, and Docu Series folders will be created. Fresh installs use `xc2emby-strm` under Emby's program data directory. Existing roots are not moved. Pick a different writable folder if you want generated files on another drive or volume.
 
 Use **Browse** to navigate the server filesystem. The write check applies to the STRM root only; it does not verify the permissions of every library destination.
 
 Folder fields can be either:
 - a folder name under the STRM library root, such as `Movies`
 - a full absolute path, such as `/media/Movies`
+
+Orphan preview can resolve a separate absolute destination. Keep managed library roots non-overlapping so a staged file can be assigned to exactly one library for deletion.
 
 #### File Cleanup and Advanced Settings
 
@@ -478,14 +480,12 @@ On **subsequent tunes**, Emby uses the cached data immediately and skips its own
 The cache persists across Emby restarts (stored in the plugin config file). Entries expire after 30 days and are automatically re-probed on next tune.
 
 **ffprobe search order:**
-1. `/opt/emby-server/bin/ffprobe` (standard Emby deb/rpm install)
-2. `/usr/bin/ffprobe`
-3. `/usr/local/bin/ffprobe`
-4. `/usr/lib/emby-server/bin/ffprobe`
-5. `/usr/share/emby-server/bin/ffprobe`
-6. `ffprobe` via PATH
+1. Emby's configured FFprobe executable, then beside its configured FFmpeg.
+2. Emby's system directory and its sibling `bin` directory.
+3. Standard Linux package/system locations.
+4. The Emby process's PATH.
 
-If ffprobe is not found, codec detection is silently skipped and Emby falls back to its own short probe on every tune.
+Windows discovery looks for `ffprobe.exe`. If XC2EMBY cannot find FFprobe, it leaves automatic codec and caption detection to the available playback fallback. Use **Clear Codec Cache** to retry discovery after making FFprobe available.
 
 Use **Clear Codec Cache** on the Live TV tab to force fresh probes for all channels.
 
@@ -797,7 +797,7 @@ Complete list of all configuration fields.
 | Field | Type | Default | Description |
 |---|---|---|---|
 | `SyncMovies` | bool | `false` | Enable movie sync |
-| `StrmLibraryPath` | string | `"/config/xtream"` | Base output path |
+| `StrmLibraryPath` | string | `xc2emby-strm` under Emby's program data directory | Base output path; existing paths are retained |
 | `MovieRootFolderName` | string | `"Movies"` | Root folder name under `StrmLibraryPath` |
 | `VodCategoryMode` | string | legacy auto-detect | `all` or `selected`; absent mode infers from saved IDs |
 | `SelectedVodCategoryIds` | int[] | `[]` | VOD category IDs; explicit Selected with no IDs skips sync |

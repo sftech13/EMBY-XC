@@ -4,8 +4,10 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
+using MediaBrowser.Controller.MediaEncoding;
 using MediaBrowser.Model.Logging;
 using STJ = System.Text.Json;
 
@@ -75,6 +77,7 @@ namespace Emby.Xtream.Plugin.Service
         public static void ClearCache()
         {
             _cache.Clear();
+            _ffprobePath = null;
             SaveToConfig();
         }
 
@@ -525,24 +528,28 @@ namespace Emby.Xtream.Plugin.Service
             if (_ffprobePath != null)
                 return string.IsNullOrEmpty(_ffprobePath) ? null : _ffprobePath;
 
-            // Check well-known absolute paths first (fastest, no subprocess needed).
-            var candidates = new[]
+            var plugin = Plugin.InstanceOrNull;
+            string configuredProbe = null;
+            string encoderPath = null;
+            try
             {
-                "/opt/emby-server/bin/ffprobe",   // standard Emby install (deb/rpm)
-                "/usr/bin/ffprobe",
-                "/usr/local/bin/ffprobe",
-                "/usr/lib/emby-server/bin/ffprobe",
-                "/usr/share/emby-server/bin/ffprobe",
-            };
+                var ffmpeg = plugin?.ApplicationHost?.Resolve<IFfmpegManager>()?.FfmpegConfiguration;
+                encoderPath = ffmpeg?.EncoderPath;
+                configuredProbe = ffmpeg?.ProbePath;
+            }
+            catch
+            {
+                // Probe discovery is optional; an unavailable encoder service must not break Live TV.
+            }
 
-            foreach (var path in candidates)
+            var binaryName = RuntimeInformation.IsOSPlatform(OSPlatform.Windows) ? "ffprobe.exe" : "ffprobe";
+            var installed = FindInstalledFfprobe(configuredProbe, encoderPath,
+                plugin?.PluginPaths?.ProgramSystemPath, binaryName);
+            if (installed != null)
             {
-                if (File.Exists(path))
-                {
-                    _ffprobePath = path;
-                    logger?.Info("[XtreamProbe] Found ffprobe at {0}", path);
-                    return path;
-                }
+                _ffprobePath = installed;
+                logger?.Info("[XtreamProbe] Found ffprobe at {0}", installed);
+                return installed;
             }
 
             // Fall back to PATH — use async read + timeout so we don't block the thread-pool.
@@ -550,7 +557,7 @@ namespace Emby.Xtream.Plugin.Service
             {
                 using (var p = Process.Start(new ProcessStartInfo
                 {
-                    FileName               = "ffprobe",
+                    FileName               = binaryName,
                     Arguments              = "-version",
                     UseShellExecute        = false,
                     RedirectStandardOutput = true,
@@ -565,9 +572,9 @@ namespace Emby.Xtream.Plugin.Service
                         if (!p.HasExited) { try { p.Kill(); } catch { } }
                         if (p.ExitCode == 0)
                         {
-                            _ffprobePath = "ffprobe";
+                            _ffprobePath = binaryName;
                             logger?.Info("[XtreamProbe] Found ffprobe in PATH");
-                            return "ffprobe";
+                            return binaryName;
                         }
                     }
                 }
@@ -576,6 +583,34 @@ namespace Emby.Xtream.Plugin.Service
 
             _ffprobePath = string.Empty; // mark not found so we don't search again
             return null;
+        }
+
+        internal static string FindInstalledFfprobe(string configuredProbe, string encoderPath, string systemPath, string binaryName)
+        {
+            if (!string.IsNullOrWhiteSpace(configuredProbe) && Path.IsPathRooted(configuredProbe) && File.Exists(configuredProbe))
+                return configuredProbe;
+
+            var directories = new List<string>();
+            if (!string.IsNullOrWhiteSpace(encoderPath) && Path.IsPathRooted(encoderPath))
+                directories.Add(Path.GetDirectoryName(encoderPath));
+            if (!string.IsNullOrWhiteSpace(systemPath) && Path.IsPathRooted(systemPath))
+            {
+                directories.Add(systemPath);
+                directories.Add(Path.Combine(systemPath, "..", "bin"));
+            }
+
+            if (binaryName == "ffprobe")
+                directories.AddRange(new[] { "/opt/emby-server/bin", "/usr/bin", "/usr/local/bin",
+                    "/usr/lib/emby-server/bin", "/usr/share/emby-server/bin" });
+
+            foreach (var directory in directories)
+            {
+                if (string.IsNullOrEmpty(directory)) continue;
+                var candidate = Path.Combine(directory, binaryName);
+                if (File.Exists(candidate)) return Path.GetFullPath(candidate);
+            }
+
+            return null; // The caller can still search the process PATH.
         }
     }
 

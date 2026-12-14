@@ -1731,7 +1731,8 @@ namespace Emby.Xtream.Plugin.Api
 
         public object Post(ValidateStrmPath request)
         {
-            var path = (request.Path ?? string.Empty).TrimEnd('/').TrimEnd('\\');
+            // A trailing separator is significant for "/" and Windows drive roots such as "D:\\".
+            var path = (request.Path ?? string.Empty).Trim();
 
             if (string.IsNullOrWhiteSpace(path))
             {

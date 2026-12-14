@@ -49,7 +49,18 @@ namespace Emby.Xtream.Plugin
 
         // VOD Movies
         public bool SyncMovies { get; set; }
-        public string StrmLibraryPath { get; set; } = "/config/xtream";
+        public string StrmLibraryPath { get; set; } = string.Empty;
+
+        // Resolve from the host at startup, not from the application's current working directory.
+        internal bool ApplyDefaultStrmLibraryPath(string programDataPath)
+        {
+            if (!string.IsNullOrWhiteSpace(StrmLibraryPath) ||
+                string.IsNullOrWhiteSpace(programDataPath) || !System.IO.Path.IsPathRooted(programDataPath))
+                return false;
+
+            StrmLibraryPath = System.IO.Path.Combine(programDataPath, "xc2emby-strm");
+            return true;
+        }
         public string MovieRootFolderName { get; set; } = "Movies";
         public string VodCategoryMode { get; set; } = string.Empty;
         public int[] SelectedVodCategoryIds { get; set; } = new int[0];
@@ -134,7 +145,7 @@ namespace Emby.Xtream.Plugin
         /// <summary>When true, orphans are staged for review instead of deleted automatically.</summary>
         public bool EnableOrphanPreview { get; set; }
 
-        /// <summary>JSON array of relative paths staged for orphan deletion (relative to StrmLibraryPath).</summary>
+        /// <summary>JSON array of paths staged for orphan deletion, relative to the STRM root where possible.</summary>
         public string PendingOrphansJson { get; set; } = string.Empty;
 
         // Auto-sync schedule

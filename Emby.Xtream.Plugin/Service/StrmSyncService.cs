@@ -5894,32 +5894,26 @@ namespace Emby.Xtream.Plugin.Service
             };
         }
 
-        // Stages orphan full paths as relative paths in PendingOrphansJson.
-        // Appends to any existing staged orphans (across multiple content-type syncs).
+        // New entries are absolute so changing the STRM root cannot redirect a staged delete.
+        // Old entries relative to the common root remain readable.
         private static void StagePendingOrphans(PluginConfiguration config, IEnumerable<string> fullPaths)
         {
-            var existing = new List<string>();
-            if (!string.IsNullOrEmpty(config.PendingOrphansJson))
+            var existing = ReadPendingOrphans(config);
+            var known = new HashSet<string>(
+                existing.Select(path => OrphanReview.ResolveFullPath(config.StrmLibraryPath, path) ?? path),
+                OrphanReview.PathComparer);
+            foreach (var path in fullPaths)
             {
-                try { existing = STJ.JsonSerializer.Deserialize<List<string>>(config.PendingOrphansJson, JsonOptions) ?? new List<string>(); }
-                catch { existing = new List<string>(); }
+                var full = Path.GetFullPath(path);
+                if (known.Add(full)) existing.Add(full);
             }
-            var root = (config.StrmLibraryPath ?? string.Empty)
-                .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-            var set = new HashSet<string>(existing, StringComparer.OrdinalIgnoreCase);
-            foreach (var full in fullPaths)
-            {
-                var rel = !string.IsNullOrEmpty(root) && full.StartsWith(root, StringComparison.OrdinalIgnoreCase)
-                    ? full.Substring(root.Length).TrimStart(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
-                    : full;
-                set.Add(rel);
-            }
-            config.PendingOrphansJson = STJ.JsonSerializer.Serialize(new List<string>(set), JsonOptions);
+            config.PendingOrphansJson = STJ.JsonSerializer.Serialize(existing, JsonOptions);
         }
 
-        public List<string> GetPendingOrphans()
+        public List<string> GetPendingOrphans() => ReadPendingOrphans(Plugin.InstanceOrNull?.Configuration);
+
+        private static List<string> ReadPendingOrphans(PluginConfiguration config)
         {
-            var config = Plugin.InstanceOrNull?.Configuration;
             if (config == null || string.IsNullOrEmpty(config.PendingOrphansJson))
                 return new List<string>();
             try { return STJ.JsonSerializer.Deserialize<List<string>>(config.PendingOrphansJson, JsonOptions) ?? new List<string>(); }
@@ -5930,75 +5924,96 @@ namespace Emby.Xtream.Plugin.Service
         {
             var config = Plugin.InstanceOrNull?.Configuration;
             if (config == null) return 0;
-            var paths = GetPendingOrphans();
-            if (!string.IsNullOrEmpty(reviewToken) &&
-                (IsAnySyncRunning || !string.Equals(reviewToken, OrphanReview.Token(config, paths), StringComparison.Ordinal)))
+            var paths = ReadPendingOrphans(config);
+            if (IsAnySyncRunning || (!string.IsNullOrEmpty(reviewToken) &&
+                !string.Equals(reviewToken, OrphanReview.Token(config, paths), StringComparison.Ordinal)))
                 return -1;
-            var root = (config.StrmLibraryPath ?? string.Empty)
-                .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-            var removed = 0;
-            var retained = new List<string>();
-            var removedPaths = new List<string>();
-            foreach (var rel in paths)
-            {
-                var full = string.IsNullOrEmpty(root)
-                    ? rel
-                    : Path.Combine(root, rel.TrimStart(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
-                if (!File.Exists(full)) { continue; }
-                if (IsSeriesPendingPath(config, rel) && !HasRepeatedDefinitivePlaybackFailure(config, rel) &&
-                    !HasCanonicalReplacement(full, root, config, paths))
-                {
-                    retained.Add(rel);
-                    _logger.Warn(
-                        "[playback validation] Staged series episode '{0}' was preserved because it lacks two matching definitive 404/410 playback results",
-                        rel);
-                    continue;
-                }
-                try
-                {
-                    if (!OwnedContentFiles.DeleteStrm(full, root, config))
-                    {
-                        retained.Add(rel);
-                        continue;
-                    }
-                    removed++;
-                    removedPaths.Add(rel);
 
-                    // Staged paths are relative to the common STRM root. Stop
-                    // pruning at the content root (Movies, TV Shows, etc.).
-                    var relative = rel.TrimStart(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-                    var firstSeparator = relative.IndexOfAny(new[]
-                    {
-                        Path.DirectorySeparatorChar,
-                        Path.AltDirectorySeparatorChar,
-                    });
-                    var contentRootName = firstSeparator >= 0
-                        ? relative.Substring(0, firstSeparator)
-                        : relative;
-                    var contentRoot = string.IsNullOrEmpty(root)
-                        ? root
-                        : Path.Combine(root, contentRootName);
-                    PruneOrphanDirectories(Path.GetDirectoryName(full), contentRoot);
-                }
-                catch (Exception ex)
-                {
-                    _logger.Debug("Failed to commit orphan deletion '{0}': {1}", full, ex.Message);
-                }
-            }
+            var removedLibraries = ApplyReviewedOrphans(config, paths, out var retained);
             config.PendingOrphansJson = retained.Count == 0
                 ? string.Empty
                 : STJ.JsonSerializer.Serialize(retained, JsonOptions);
             Plugin.Instance.SaveConfiguration();
-            _logger.Info(
-                "Committed deletion of {0} staged orphan(s); retained {1} series episode(s) pending definitive playback validation",
-                removed,
-                retained.Count);
-            if (removed > 0)
-                PatchHistoryWithOrphanDeletes(config, removedPaths);
-            return removed;
+            _logger.Info("Committed deletion of {0} staged orphan(s); retained {1} staged path(s) that could not be safely removed",
+                removedLibraries.Count, retained.Count);
+            if (removedLibraries.Count > 0)
+                PatchHistoryWithOrphanDeletes(removedLibraries);
+            return removedLibraries.Count;
         }
 
-        internal static bool HasCanonicalReplacement(string full, string root, PluginConfiguration config, IEnumerable<string> pendingRelativePaths)
+        internal List<string> ApplyReviewedOrphans(PluginConfiguration config, IReadOnlyList<string> paths, out List<string> retained)
+        {
+            retained = new List<string>();
+            var removedLibraries = new List<string>();
+            var pending = ResolvePendingPathSet(config.StrmLibraryPath, paths);
+            var seriesStates = new Lazy<Dictionary<string, EpisodePlaybackValidationState>>(
+                () => ReadReviewedPlaybackState(config.SeriesPlaybackValidationJson));
+            var docuStates = new Lazy<Dictionary<string, EpisodePlaybackValidationState>>(
+                () => ReadReviewedPlaybackState(config.DocuSeriesPlaybackValidationJson));
+
+            foreach (var path in paths)
+            {
+                var location = OrphanReview.Resolve(config, path, forDeletion: true);
+                if (location == null)
+                {
+                    retained.Add(path);
+                    continue;
+                }
+                if (!File.Exists(location.FullPath)) continue;
+
+                try
+                {
+                    if (!OwnedContentFiles.IsOwnedStrm(location.FullPath, location.Root, config))
+                    {
+                        retained.Add(path);
+                        continue;
+                    }
+
+                    var isDocu = location.Library == "Docu Series";
+                    var isSeries = isDocu || location.Library == "TV Shows";
+                    if (!TryParseStreamUrl(File.ReadAllText(location.FullPath), out var source) ||
+                        !string.Equals(source.Kind, isSeries ? "series" : "movie", StringComparison.OrdinalIgnoreCase))
+                    {
+                        retained.Add(path);
+                        continue;
+                    }
+
+                    if (isSeries &&
+                        !HasRepeatedDefinitivePlaybackFailure(location, source, isDocu ? docuStates.Value : seriesStates.Value) &&
+                        !HasSurvivingCanonicalReplacement(location.FullPath, location.Root, config, pending))
+                    {
+                        retained.Add(path);
+                        _logger.Warn("[playback validation] Staged series episode '{0}' was preserved because it lacks two matching definitive 404/410 playback results", path);
+                        continue;
+                    }
+
+                    if (!OwnedContentFiles.DeleteStrm(location.FullPath, location.Root, config))
+                    {
+                        retained.Add(path);
+                        continue;
+                    }
+                    removedLibraries.Add(location.Library);
+                    PruneOrphanDirectories(Path.GetDirectoryName(location.FullPath), location.Root);
+                }
+                catch (Exception ex)
+                {
+                    retained.Add(path);
+                    _logger.Debug("Failed to commit orphan deletion '{0}': {1}", path, ex.Message);
+                }
+            }
+            return removedLibraries;
+        }
+
+        internal static bool HasCanonicalReplacement(string full, string root, PluginConfiguration config, IEnumerable<string> pendingPaths)
+            => HasSurvivingCanonicalReplacement(full, root, config,
+                ResolvePendingPathSet(config.StrmLibraryPath, pendingPaths));
+
+        private static HashSet<string> ResolvePendingPathSet(string root, IEnumerable<string> paths)
+            => new HashSet<string>((paths ?? Enumerable.Empty<string>())
+                .Select(path => OrphanReview.ResolveFullPath(root, path))
+                .Where(path => path != null), OrphanReview.PathComparer);
+
+        private static bool HasSurvivingCanonicalReplacement(string full, string root, PluginConfiguration config, HashSet<string> pending)
         {
             if (!OwnedContentFiles.IsOwnedStrm(full, root, config)) return false;
             try
@@ -6007,55 +6022,31 @@ namespace Emby.Xtream.Plugin.Service
                 if (!Regex.IsMatch(Path.GetFileName(season), @"^Season \d+$")) return false;
                 var series = Path.GetDirectoryName(season);
                 if (!OwnedContentFiles.IsSafePath(series, root)) return false;
-                var pending = new HashSet<string>((pendingRelativePaths ?? new string[0])
-                    .Select(path => Path.GetFullPath(Path.Combine(root, path))), StringComparer.OrdinalIgnoreCase);
                 var url = File.ReadAllText(full);
                 return OwnedContentFiles.EnumerateFiles(series, root).Any(path =>
-                    !string.Equals(path, full, StringComparison.OrdinalIgnoreCase) && !pending.Contains(path) &&
+                    !OrphanReview.PathComparer.Equals(path, full) && !pending.Contains(path) &&
                     OwnedContentFiles.IsOwnedStrm(path, root, config) && IsExistingStrmUrlCurrent(path, url));
             }
             catch { return false; }
         }
 
-        private static bool IsSeriesPendingPath(PluginConfiguration config, string relativePath)
+        private static Dictionary<string, EpisodePlaybackValidationState> ReadReviewedPlaybackState(string json)
         {
-            var normalized = (relativePath ?? string.Empty).TrimStart('/', '\\');
-            var seriesRoot = (GetSeriesRootFolderName(config) ?? string.Empty).Trim('/', '\\');
-            var docuRoot = (GetDocuSeriesRootFolderName(config) ?? string.Empty).Trim('/', '\\');
-            return StartsWithRoot(normalized, seriesRoot) || StartsWithRoot(normalized, docuRoot);
+            if (string.IsNullOrWhiteSpace(json)) return null;
+            try { return STJ.JsonSerializer.Deserialize<Dictionary<string, EpisodePlaybackValidationState>>(json, JsonOptions); }
+            catch { return null; }
         }
 
-        private static bool HasRepeatedDefinitivePlaybackFailure(
-            PluginConfiguration config,
-            string relativePath)
+        private static bool HasRepeatedDefinitivePlaybackFailure(OrphanReview.Location location,
+            StreamUrlParts source, Dictionary<string, EpisodePlaybackValidationState> states)
         {
-            var normalized = (relativePath ?? string.Empty).TrimStart('/', '\\');
-            var seriesRoot = (GetSeriesRootFolderName(config) ?? string.Empty).Trim('/', '\\');
-            var docuRoot = (GetDocuSeriesRootFolderName(config) ?? string.Empty).Trim('/', '\\');
-            var isDocu = StartsWithRoot(normalized, docuRoot);
-            var contentRoot = isDocu ? docuRoot : seriesRoot;
-            var statePath = normalized.Substring(contentRoot.Length).TrimStart('/', '\\');
-            var json = isDocu
-                ? config.DocuSeriesPlaybackValidationJson
-                : config.SeriesPlaybackValidationJson;
-            if (string.IsNullOrWhiteSpace(json)) return false;
-
-            try
-            {
-                var states = STJ.JsonSerializer.Deserialize<Dictionary<string, EpisodePlaybackValidationState>>(
-                    json,
-                    JsonOptions);
-                EpisodePlaybackValidationState state;
-                return states != null &&
-                    states.TryGetValue(statePath, out state) &&
-                    state.ConsecutiveDefinitiveFailures >= 2 &&
-                    (string.Equals(state.LastResult, EpisodePlaybackResultKind.Definitive404.ToString(), StringComparison.Ordinal) ||
-                     string.Equals(state.LastResult, EpisodePlaybackResultKind.Definitive410.ToString(), StringComparison.Ordinal));
-            }
-            catch
-            {
-                return false;
-            }
+            return states != null &&
+                long.TryParse(source.StreamId, NumberStyles.None, CultureInfo.InvariantCulture, out var episodeId) &&
+                episodeId > 0 &&
+                states.TryGetValue(GetRelativePath(location.Root, location.FullPath), out var state) &&
+                state != null && state.EpisodeId == episodeId && state.ConsecutiveDefinitiveFailures >= 2 &&
+                (string.Equals(state.LastResult, EpisodePlaybackResultKind.Definitive404.ToString(), StringComparison.Ordinal) ||
+                 string.Equals(state.LastResult, EpisodePlaybackResultKind.Definitive410.ToString(), StringComparison.Ordinal));
         }
 
         internal static bool IsExplicitCategoryRemovalPendingPath(
@@ -6103,30 +6094,18 @@ namespace Emby.Xtream.Plugin.Service
                    relativePath.StartsWith(rootName + "/", StringComparison.OrdinalIgnoreCase);
         }
 
-        private static bool StartsWithRoot(string relativePath, string rootName)
-        {
-            if (string.IsNullOrEmpty(rootName)) return false;
-            if (string.Equals(relativePath, rootName, StringComparison.OrdinalIgnoreCase)) return true;
-            return relativePath.StartsWith(rootName + "/", StringComparison.OrdinalIgnoreCase) ||
-                   relativePath.StartsWith(rootName + "\\", StringComparison.OrdinalIgnoreCase);
-        }
-
-        private void PatchHistoryWithOrphanDeletes(PluginConfiguration config, List<string> deletedPaths)
+        private void PatchHistoryWithOrphanDeletes(List<string> deletedLibraries)
         {
             int moviesDeleted = 0, docsDeleted = 0, seriesDeleted = 0, docuDeleted = 0;
-            var movieRoot  = (config.MovieRootFolderName       ?? string.Empty).Trim().TrimEnd('/', '\\');
-            var docRoot    = (config.DocumentaryRootFolderName ?? string.Empty).Trim().TrimEnd('/', '\\');
-            var seriesRoot = (config.SeriesRootFolderName      ?? string.Empty).Trim().TrimEnd('/', '\\');
-            var docuRoot   = (config.DocuSeriesRootFolderName  ?? string.Empty).Trim().TrimEnd('/', '\\');
-            var sep        = Path.DirectorySeparatorChar.ToString();
-
-            foreach (var rel in deletedPaths)
+            foreach (var library in deletedLibraries)
             {
-                var norm = rel.TrimStart('/', '\\');
-                if (!string.IsNullOrEmpty(movieRoot)  && norm.StartsWith(movieRoot  + sep, StringComparison.OrdinalIgnoreCase)) { moviesDeleted++; continue; }
-                if (!string.IsNullOrEmpty(docRoot)    && norm.StartsWith(docRoot    + sep, StringComparison.OrdinalIgnoreCase)) { docsDeleted++;   continue; }
-                if (!string.IsNullOrEmpty(seriesRoot) && norm.StartsWith(seriesRoot + sep, StringComparison.OrdinalIgnoreCase)) { seriesDeleted++; continue; }
-                if (!string.IsNullOrEmpty(docuRoot)   && norm.StartsWith(docuRoot   + sep, StringComparison.OrdinalIgnoreCase)) { docuDeleted++; }
+                switch (library)
+                {
+                    case "Movies": moviesDeleted++; break;
+                    case "Documentaries": docsDeleted++; break;
+                    case "TV Shows": seriesDeleted++; break;
+                    case "Docu Series": docuDeleted++; break;
+                }
             }
 
             if (moviesDeleted == 0 && docsDeleted == 0 && seriesDeleted == 0 && docuDeleted == 0)

@@ -9,7 +9,7 @@ const vm = require('node:vm');
 const source = fs.readFileSync(path.join(__dirname, '../Emby.Xtream.Plugin/Configuration/Web/config.js'), 'utf8').replace(/\r\n/g, '\n');
 assert.ok(source.includes('    return View;\n});'), 'module export seam changed');
 const instrumented = source.replace('    return View;\n});',
-    '    return { getSyncProgressDisplay, renderProgressBar, renderSyncResult, renderDashboardHistory, updateLiveRoutingControls, getLiveCategoryMode, captureLiveRefreshSettings, liveRefreshSettingsChanged, applyLiveCategoryFilters, getSelectedCategoryIds, updateLiveCategoryEditor, orphanThresholdPercent, readOrphanThreshold, updateOrphanCleanupControls, getDailySchedulePreview, buildTriggersForTask, connectionTestPayload, initializeDocumentaryPanels, resolveVodCategoryMode, withRememberedCategories, renderFolderCardCategories, refreshLibraryCategories, renderPendingOrphanGroups, loadPendingOrphans, commitPendingOrphans, updateLibrarySourcePanels };\n});');
+    '    return { getSyncProgressDisplay, renderProgressBar, renderSyncResult, renderDashboardHistory, updateLiveRoutingControls, getLiveCategoryMode, captureLiveRefreshSettings, liveRefreshSettingsChanged, applyLiveCategoryFilters, getSelectedCategoryIds, updateLiveCategoryEditor, orphanThresholdPercent, readOrphanThreshold, updateOrphanCleanupControls, getDailySchedulePreview, buildTriggersForTask, connectionTestPayload, initializeDocumentaryPanels, resolveVodCategoryMode, withRememberedCategories, renderFolderCardCategories, refreshLibraryCategories, renderPendingOrphanGroups, loadPendingOrphans, commitPendingOrphans, updateLibrarySourcePanels, libraryPathHint };\n});');
 const htmlEscape = text => String(text).replace(/&/g, '&amp;').replace(/</g, '&lt;')
     .replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 let renderers;
@@ -40,6 +40,16 @@ function historyHtml(entry) {
 }
 
 const tests = [
+    ['library path hints preserve Windows drives, network shares, and absolute destinations', () => {
+        const hint = renderers.libraryPathHint;
+        assert.equal(hint('D:\\', 'TV Shows'), 'D:\\TV Shows');
+        assert.equal(hint('D:\\Media', 'Movies'), 'D:\\Media\\Movies');
+        assert.equal(hint('\\\\nas\\emby', 'Movies'), '\\\\nas\\emby\\Movies');
+        assert.equal(hint('D:\\Media', 'E:\\Documentaries'), 'E:\\Documentaries');
+        assert.equal(hint('/media/xtream/', 'Movies'), '/media/xtream/Movies');
+        assert.equal(hint('/', 'Movies'), '/Movies');
+        assert.ok(!source.includes('/config/xtream'), 'the UI must not overwrite the server-selected default');
+    }],
     ['VOD modes migrate safely, and missing categories round-trip through a refresh', () => {
         assert.equal(renderers.resolveVodCategoryMode(undefined, []), 'all');
         assert.equal(renderers.resolveVodCategoryMode(undefined, [4]), 'selected');
